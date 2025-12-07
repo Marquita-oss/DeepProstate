@@ -22,6 +22,13 @@ class AIModelService:
             AnatomicalRegion.PROSTATE_TRANSITION_ZONE: 0.75
         }
 
+        # Default model paths configuration
+        self._default_model_paths = {
+            "prostate_whole": "Dataset998_PICAI_Prostate/nnUNetTrainer__nnUNetResEncUNetLPlans__3d_fullres",
+            "prostate_zones": "Dataset600_PICAI_PZ_TZ_T2W/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres",
+            "lesion_detection": "Dataset500_PICAI_csPCa/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres"
+        }
+
         if self._dynamic_config:
             self._dynamic_config.add_config_listener(self._on_model_config_changed)
 
@@ -78,11 +85,7 @@ class AIModelService:
 
         base_path = Path(self._model_config.get("base_path", "./models"))
 
-        task_paths = {
-            "prostate_whole": "Dataset998_PICAI_Prostate/nnUNetTrainer__nnUNetResEncUNetLPlans__3d_fullres",
-            "prostate_zones": "Dataset600_PICAI_PZ_TZ_T2W/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres",
-            "lesion_detection": "Dataset500_PICAI_csPCa/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres"
-        }
+        task_paths = self._default_model_paths
 
         task_path = task_paths.get(model_task, f"Dataset_Unknown_{model_task}")
         return base_path / task_path
@@ -138,13 +141,13 @@ class AIModelService:
         # Prepare output directory
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        print(f"\n🚀 RUNNING NNUNET PREDICTION (SIMPLE METHOD)")
-        print(f"   Task: {model_task}")
-        print(f"   Input files: {[str(f) for f in input_files]}")
-        print(f"   Output: {output_dir}")
-        print(f"   Model path: {model_params['model_path']}")
-        print(f"   Checkpoint: {model_params['checkpoint']}")
-        print(f"   Device: {device}")
+        self._logger.info(f"RUNNING NNUNET PREDICTION (SIMPLE METHOD)")
+        self._logger.info(f"   Task: {model_task}")
+        self._logger.info(f"   Input files: {[str(f) for f in input_files]}")
+        self._logger.info(f"   Output: {output_dir}")
+        self._logger.info(f"   Model path: {model_params['model_path']}")
+        self._logger.info(f"   Checkpoint: {model_params['checkpoint']}")
+        self._logger.info(f"   Device: {device}")
 
         try:
             # Initialize predictor
@@ -168,7 +171,7 @@ class AIModelService:
             )
 
             self._logger.info("Running prediction...")
-            print(f"   🧠 Model loaded, running prediction...")
+            self._logger.info(f"   Model loaded, running prediction...")
 
             # Determine if we need to save probabilities
             # REQUIRED for lesion_detection because:
@@ -178,9 +181,9 @@ class AIModelService:
             needs_probabilities = (model_task == "lesion_detection")
 
             if needs_probabilities:
-                print(f"   📊 save_probabilities=True (required for ensemble + resample back)")
+                self._logger.info(f"   save_probabilities=True (required for ensemble + resample back)")
             else:
-                print(f"   📊 save_probabilities=False (single fold, no ensemble needed)")
+                self._logger.info(f"   save_probabilities=False (single fold, no ensemble needed)")
 
             # Execute prediction
             predictor.predict_from_files(
@@ -196,20 +199,31 @@ class AIModelService:
             )
 
             self._logger.info("nnUNet prediction completed successfully")
-            print(f"   ✅ Prediction completed successfully\n")
+            self._logger.info(f"   Prediction completed successfully")
             return True
 
         except Exception as e:
             self._logger.error(f"nnUNet prediction failed: {e}", exc_info=True)
-            print(f"   ❌ Prediction failed: {e}\n")
+            self._logger.error(f"   Prediction failed: {e}")
             return False
 
     def _get_model_parameters(self, model_task: str) -> Optional[Dict[str, Any]]:
         """
-        Get model parameters for each task.
-
-        Returns dictionary with: model_path, checkpoint, folds, tile_step_size
+        Get model parameters for each task, prioritizing dynamic configuration.
         """
+        # 1. Try to get from DynamicModelConfigService
+        if self._dynamic_config:
+            model_config = self._dynamic_config.get_model_config(model_task)
+            if model_config:
+                return {
+                    "model_path": Path(model_config["model_path"]),
+                    "checkpoint": "checkpoint_best.pth", # Standard nnUNet checkpoint
+                    "folds": model_config.get("folds", (0,)),
+                    "tile_step_size": model_config.get("tile_step_size", 0.5)
+                }
+
+        # 2. Fallback to hardcoded defaults (Legacy/Dev mode)
+        self._logger.warning(f"Using hardcoded fallback for {model_task} (Dynamic Config missing or incomplete)")
         base_path = Path(self._model_config.get("base_path", "./models"))
 
         params = {

@@ -23,7 +23,7 @@ from deepprostate.core.domain.services.sequence_analysis_service import Sequence
 
 
 class PatientTreeWidget(QTreeWidget):
-    """Widget of árbol especializado for navegación of pacientes."""
+    """Specialized tree widget for patient navigation."""
     
     patient_selected = pyqtSignal(str)  # patient_id
     study_selected = pyqtSignal(str)    # study_uid
@@ -37,21 +37,21 @@ class PatientTreeWidget(QTreeWidget):
         self._current_data = {}
         
     def _setup_tree(self):
-        """Configura el widget of árbol."""
+        """Configures the tree widget."""
         # Configure headers
         self.setHeaderLabels(["Name", "Date", "Modality/Sequence", "Description"])
         self.setAlternatingRowColors(True)
         self.setExpandsOnDoubleClick(True)
         
-        # Configure selección
+        # Configure selection
         self.itemSelectionChanged.connect(self._on_selection_changed)
         self.itemDoubleClicked.connect(self._on_item_double_clicked)
         
-        # Menú contextual
+        # Context menu
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_context_menu)
         
-        # Configure columnas
+        # Configure columns
         header = self.header()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -59,7 +59,7 @@ class PatientTreeWidget(QTreeWidget):
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
     
     def populate_tree(self, patient_data: Dict[str, Any]):
-        """Puebla el árbol with datos of pacientes."""
+        """Populates the tree with patient data."""
         self._current_data = patient_data
         self.clear()
         
@@ -77,59 +77,59 @@ class PatientTreeWidget(QTreeWidget):
         for patient_id, patient_info in patients.items():
             self._add_patient_to_tree(patient_id, patient_info)
         
-        # Expandir todos los nodos by defecto
+        # Expand all nodes by default
         self.expandAll()
     
     def _add_patient_to_tree(self, patient_id: str, patient_info: Dict[str, Any]):
-        """Añaof un paciente al árbol."""
+        """Adds a patient to the tree."""
         patient_item = QTreeWidgetItem(self)
         
-        # Datos of the paciente
+        # Patient data
         patient_name = patient_info.get('patient_name', 'Unknown Patient')
         birth_date = patient_info.get('birth_date', '')
         sex = patient_info.get('sex', '')
         
-        # Configure elementos of the paciente
+        # Configure patient items
         patient_item.setText(0, f"👤 {patient_name} ({patient_id})")
         patient_item.setText(1, birth_date)
         patient_item.setText(2, sex)
         patient_item.setText(3, f"{len(patient_info.get('studies', {}))} studies")
         
-        # Metadata for identificación
+        # Metadata for identification
         patient_item.setData(0, Qt.ItemDataRole.UserRole, {
             'type': 'patient',
             'patient_id': patient_id,
             'data': patient_info
         })
         
-        # Añadir estudios
+        # Add studies
         studies = patient_info.get('studies', {})
         for study_uid, study_info in studies.items():
             self._add_study_to_tree(patient_item, study_uid, study_info, patient_id)
     
     def _add_study_to_tree(self, parent_item: QTreeWidgetItem, study_uid: str, 
                           study_info: Dict[str, Any], patient_id: str):
-        """Añaof un estudio al árbol."""
+        """Adds a study to the tree."""
         study_item = QTreeWidgetItem(parent_item)
         
-        # Datos of the estudio
+        # Study data
         study_desc = study_info.get('study_description', 'Unknown Study')
         study_date = study_info.get('study_date', '')
         study_time = study_info.get('study_time', '')
         modality = study_info.get('modality', '')
         
-        # Formatear fecha y hora
+        # Format date and time
         datetime_str = study_date
         if study_time:
             datetime_str += f" {study_time[:5]}"
         
-        # Configure elementos of the estudio
+        # Configure study items
         study_item.setText(0, f"📁 {study_desc}")
         study_item.setText(1, datetime_str)
         study_item.setText(2, modality)
         study_item.setText(3, f"{len(study_info.get('series', {}))} series")
         
-        # Metadata for identificación
+        # Metadata for identification
         study_item.setData(0, Qt.ItemDataRole.UserRole, {
             'type': 'study',
             'patient_id': patient_id,
@@ -137,34 +137,34 @@ class PatientTreeWidget(QTreeWidget):
             'data': study_info
         })
         
-        # Añadir series
+        # Add series
         series = study_info.get('series', {})
         for series_uid, series_info in series.items():
             self._add_series_to_tree(study_item, series_uid, series_info, patient_id, study_uid)
     
     def _add_series_to_tree(self, parent_item: QTreeWidgetItem, series_uid: str,
                            series_info: Dict[str, Any], patient_id: str, study_uid: str):
-        """Añaof una serie al árbol."""
+        """Adds a series to the tree."""
         series_item = QTreeWidgetItem(parent_item)
         
-        # Datos of la serie
+        # Series data
         series_desc = series_info.get('series_description', 'Unknown Series')
         series_number = series_info.get('series_number', '')
         modality = series_info.get('modality', '')
         images_count = series_info.get('images_count', 0)
         slice_thickness = series_info.get('slice_thickness', '')
         
-        # Formatear descripción
+        # Format description
         display_desc = f"{series_desc}"
         if series_number:
             display_desc += f" #{series_number}"
         
-        # Configure elementos of la serie
+        # Configure series items
         series_item.setText(0, display_desc)
         series_item.setText(1, f"{images_count} imgs")
         series_item.setText(2, modality)
         
-        # Detalles técnicos
+        # Technical details
         details = []
         if slice_thickness:
             details.append(f"{slice_thickness}mm")
@@ -193,7 +193,7 @@ class PatientTreeWidget(QTreeWidget):
                 'parent_study_uid': study_uid
             })
         
-        # Metadata for identificación
+        # Metadata for identification
         series_item.setData(0, Qt.ItemDataRole.UserRole, {
             'type': 'series',
             'patient_id': patient_id,
@@ -203,7 +203,7 @@ class PatientTreeWidget(QTreeWidget):
         })
     
     def _on_selection_changed(self):
-        """Handles cambios in la selección."""
+        """Handles selection changes."""
         current_item = self.currentItem()
         if not current_item:
             return
@@ -213,60 +213,60 @@ class PatientTreeWidget(QTreeWidget):
             return
         
         item_type = item_data.get('type')
-
+ 
         if item_type == 'patient':
             self.patient_selected.emit(item_data.get('patient_id', ''))
         elif item_type == 'study':
             self.study_selected.emit(item_data.get('study_uid', ''))
-        # NOTE: series_selected se emite solo in doble-click, no in selección simple for evitar duplicación
+        # NOTE: series_selected is emitted only on double-click, not on single selection to avoid duplication
     
     def _on_item_double_clicked(self, item: QTreeWidgetItem, column: int):
-        """Handles doble click in elementos."""
+        """Handles double click on items."""
         item_data = item.data(0, Qt.ItemDataRole.UserRole)
         if not item_data:
             return
-
-        # Emitir señal apropiada basada in the tipo
+ 
+        # Emit appropriate signal based on type
         item_type = item_data.get('type')
         if item_type == 'series':
             series_uid = item_data.get('series_uid', '')
             self.series_selected.emit(series_uid)
         elif item_type == 'study':
-            # Para estudios, cargar la primera serie disponible o expandir el estudio
+            # For studies, load the first available series or expand the study
             study_uid = item_data.get('study_uid', '')
             if study_uid:
                 self._load_first_series_from_study(item, study_uid)
         elif item_type == 'patient':
-            # Para pacientes, expandir/colapsar el nodo
+            # For patients, expand/collapse the node
             if item.isExpanded():
                 item.setExpanded(False)
             else:
                 item.setExpanded(True)
-
+ 
     def _load_first_series_from_study(self, study_item: QTreeWidgetItem, study_uid: str):
-        """Carga la primera serie disponible of un estudio."""
+        """Loads the first available series of a study."""
         try:
-            # Buscar la primera serie hijo
+            # Search for the first child series
             for i in range(study_item.childCount()):
                 child_item = study_item.child(i)
                 child_data = child_item.data(0, Qt.ItemDataRole.UserRole)
-
+ 
                 if child_data and child_data.get('type') == 'series':
                     series_uid = child_data.get('series_uid', '')
                     if series_uid:
                         self._logger.debug(f"Loading first series from study: {series_uid}")
                         self.series_selected.emit(series_uid)
                         return
-
-            # Si no hay series directas, expandir el estudio for mostrar las series
+ 
+            # If there are no direct series, expand the study to show series
             if not study_item.isExpanded():
                 study_item.setExpanded(True)
-
+ 
         except Exception as e:
             self._logger.error(f"Error loading first series from study {study_uid}: {e}")
-
+ 
     def _show_context_menu(self, position):
-        """Muestra menú contextual."""
+        """Shows context menu."""
         item = self.itemAt(position)
         if not item:
             return
@@ -295,8 +295,8 @@ class PatientTreeWidget(QTreeWidget):
     
     def _load_all_series(self, item_data):
         """
-        Carga todas las series of un estudio - Nueva funcionalidad valiosa.
-        Reutiliza señal batch_series_load_requested existente.
+        Loads all series of a study - New valuable functionality.
+        Reuses existing batch_series_load_requested signal.
         """
         try:
             if not item_data:
@@ -310,7 +310,7 @@ class PatientTreeWidget(QTreeWidget):
                 self._logger.warning("No series found in study for batch loading")
                 return
             
-            # Extraer series_uids of todas las series of the estudio
+            # Extract series_uids from all series of the study
             series_uids = []
             for series_uid, series_info in series_dict.items():
                 if series_uid and isinstance(series_uid, str):
@@ -327,8 +327,8 @@ class PatientTreeWidget(QTreeWidget):
     
     def _load_series(self, item_data):
         """
-        Carga serie individual - Reutiliza lógica of the doble-click.
-        Mantiene consistencia entre doble-click y menú contextual.
+        Loads individual series - Reuses double-click logic.
+        Maintains consistency between double-click and context menu.
         """
         try:
             if not item_data:
@@ -400,17 +400,17 @@ class PatientBrowserPanel(QWidget):
         self._load_initial_data()
     
     def _setup_ui(self):
-        """Configura la interfaz of the panel - EXACT same as original."""
+        """Configures the panel interface - EXACT same as original."""
         layout = QVBoxLayout(self)
         layout.setSpacing(5)
         
-        # Grupo of búsqueda y filtros - EXACT same styling
+        # Search and filter group - EXACT same styling
         search_group = QGroupBox("Search & Filters ")
         layout.addWidget(search_group)
         
         search_layout = QVBoxLayout(search_group)
         
-        # Barra of búsqueda
+        # Search bar
         search_row = QHBoxLayout()
         search_layout.addLayout(search_row)
         
@@ -435,7 +435,7 @@ class PatientBrowserPanel(QWidget):
         
         search_row.addWidget(self.search_button)
         
-        # Filtros - EXACT same as original
+        # Filters - EXACT same as original
         filter_row = QHBoxLayout()
         search_layout.addLayout(filter_row)
         
@@ -462,11 +462,11 @@ class PatientBrowserPanel(QWidget):
         help_text.setWordWrap(True)
         search_layout.addWidget(help_text)
         
-        # Botón of actualización
+        # Refresh button
         self.refresh_button = QPushButton(" Refresh")
         search_layout.addWidget(self.refresh_button)
         
-        # Árbol of navegación - EXACT same
+        # Navigation tree - EXACT same
         tree_group = QGroupBox("Patient Studies")
         layout.addWidget(tree_group)
         
@@ -522,38 +522,38 @@ class PatientBrowserPanel(QWidget):
         
         tree_layout.addLayout(progress_container)
         
-        # Widget of árbol
+        # Tree widget
         self.patient_tree = PatientTreeWidget()
         tree_layout.addWidget(self.patient_tree)
         
-        # Botón of acción - Solo Clear All
+        # Action button - Only Clear All
         buttons_layout = QHBoxLayout()
         layout.addLayout(buttons_layout)
         
-        # Botón for limpiar casos
+        # Button to clear cases
         self.clear_button = QPushButton(" Clear All")
         self.clear_button.setToolTip("Clear all loaded cases")
         buttons_layout.addWidget(self.clear_button)
     
     def _setup_connections(self):
-        """Configura las conexiones entre widgets - EXACT same as original."""
-        # Conexiones of búsqueda
+        """Configures connections between widgets - EXACT same as original."""
+        # Search connections
         self.search_button.clicked.connect(self._perform_search)
         self.search_edit.returnPressed.connect(self._perform_search)
         self.refresh_button.clicked.connect(self._refresh_view)
         
-        # Conexiones of filtros
+        # Filter connections
         self.modality_filter.currentTextChanged.connect(self._apply_filters)
         self.clear_filters_button.clicked.connect(self._clear_all_filters)
         
-        # Conexiones of the árbol
+        # Tree connections
         self.patient_tree.patient_selected.connect(self._on_patient_selected)
         self.patient_tree.study_selected.connect(self._on_study_selected)
         # Connect series_selected to cache-first handler
         self.patient_tree.series_selected.connect(self._on_series_selected)
         self.patient_tree.batch_series_load_requested.connect(self._on_batch_series_load_requested)
         
-        # Conexión of the botón Clear All
+        # Clear All button connection
         self.clear_button.clicked.connect(self._confirm_clear_all_cases)
         
         # Batch operation signals
@@ -575,8 +575,8 @@ class PatientBrowserPanel(QWidget):
         self._cleanup_timer.start(60000)  # Cleanup every minute
     
     def _load_initial_data(self):
-        """Carga datos iniciales of the repositorio - EXACT same as original."""
-        # No cargar datos demo by defecto - solo mostrar tree vacío
+        """Loads initial data from the repository - EXACT same as original."""
+        # Do not load demo data by default - only show empty tree
         empty_data = {"patients": {}}
         self.current_patient_data = empty_data
         self.patient_tree.populate_tree(empty_data)

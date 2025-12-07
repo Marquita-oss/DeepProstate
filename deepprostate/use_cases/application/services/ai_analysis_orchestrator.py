@@ -20,6 +20,10 @@ from deepprostate.core.domain.entities.segmentation import MedicalSegmentation, 
 
 from deepprostate.use_cases.application.services.ai_segmentation_service import AISegmentationService
 from deepprostate.frameworks.infrastructure.coordination.medical_format_registry import MedicalFormatRegistry
+from deepprostate.core.domain.services.image_conversion_service import ImageConversionService
+
+
+from deepprostate.core.domain.services.config_service import ConfigService
 
 
 class AIAnalysisOrchestrator:
@@ -27,10 +31,14 @@ class AIAnalysisOrchestrator:
         self,
         segmentation_service: AISegmentationService,
         format_registry: MedicalFormatRegistry,
-        temp_storage_path: Path = None
+        image_conversion_service: ImageConversionService,
+        temp_storage_path: Path = None,
+        config_service: Optional[ConfigService] = None
     ):
         self._segmentation_service = segmentation_service
         self._format_registry = format_registry
+        self._image_conversion_service = image_conversion_service
+        self._config_service = config_service or ConfigService()
 
         # Use system temp directory with auto-cleanup
         if temp_storage_path is None:
@@ -47,15 +55,73 @@ class AIAnalysisOrchestrator:
         self._logger = logging.getLogger(__name__)
         self._logger.info(f"Temp storage: {self._temp_storage}")
         
+        # Load overlay colors from config
+        colors = self._config_service.get_overlay_colors()
         self._overlay_colors = {
-            AnatomicalRegion.PROSTATE_WHOLE: (0.8, 0.6, 0.4, 0.7),           # Marrón 70% opacidad
-            AnatomicalRegion.PROSTATE_PERIPHERAL_ZONE: (0.4, 0.8, 0.4, 0.7), # Verde 70% opacidad
-            AnatomicalRegion.PROSTATE_TRANSITION_ZONE: (0.4, 0.4, 0.8, 0.7), # Azul 70% opacidad
-            AnatomicalRegion.SUSPICIOUS_LESION: (1.0, 0.8, 0.0, 0.7),        # Amarillo 70% opacidad
-            AnatomicalRegion.CONFIRMED_CANCER: (1.0, 0.2, 0.2, 0.7),         # Rojo 70% opacidad
+            AnatomicalRegion.PROSTATE_WHOLE: tuple(colors.get("prostate_whole", (0.8, 0.6, 0.4, 0.7))),
+            AnatomicalRegion.PROSTATE_PERIPHERAL_ZONE: tuple(colors.get("prostate_peripheral_zone", (0.4, 0.8, 0.4, 0.7))),
+            AnatomicalRegion.PROSTATE_TRANSITION_ZONE: tuple(colors.get("prostate_transition_zone", (0.4, 0.4, 0.8, 0.7))),
+            AnatomicalRegion.SUSPICIOUS_LESION: tuple(colors.get("suspicious_lesion", (1.0, 0.8, 0.0, 0.7))),
+            AnatomicalRegion.CONFIRMED_CANCER: tuple(colors.get("confirmed_cancer", (1.0, 0.2, 0.2, 0.7))),
         }
         
         self._logger.info("AI Analysis Orchestrator initialized")
+
+    async def prepare_and_run_analysis(
+        self,
+        analysis_type: AIAnalysisType,
+        primary_image: MedicalImage,
+        additional_sequences: Dict[str, MedicalImage],
+        confidence_threshold: float = 0.75,
+        apply_refinement: bool = True,
+        save_intermediate_files: bool = False
+    ) -> AIAnalysisResult:
+        """
+        Prepare and run analysis from in-memory MedicalImage objects.
+        Handles conversion to NIfTI and request creation.
+        """
+        analysis_id = str(uuid.uuid4())[:8]
+        self._logger.info(f"Preparing analysis {analysis_id} from memory")
+
+        try:
+            # Convert primary image
+            primary_path = self._image_conversion_service.convert_to_nifti(
+                primary_image, self._temp_storage, f"{analysis_id}_primary"
+            )
+
+            # Convert additional sequences
+            additional_paths = {}
+            for name, image in additional_sequences.items():
+                seq_path = self._image_conversion_service.convert_to_nifti(
+                    image, self._temp_storage, f"{analysis_id}_{name}"
+                )
+                additional_paths[name] = seq_path
+
+            # Create request
+            request = AIAnalysisRequest(
+                analysis_type=analysis_type,
+                primary_image_path=primary_path,
+                additional_sequences=additional_paths,
+                confidence_threshold=confidence_threshold,
+                apply_refinement=apply_refinement,
+                save_intermediate_files=save_intermediate_files,
+                requested_by="orchestrator_memory"
+            )
+
+            # Run analysis
+            return await self.run_ai_analysis(request)
+
+        except Exception as e:
+            self._logger.error(f"Preparation failed: {e}")
+            # Return a failed result object
+            return AIAnalysisResult(
+                segmentations=[],
+                overlay_data=[],
+                analysis_type=analysis_type,
+                status=AIModelStatus.FAILED,
+                error_message=f"Preparation failed: {str(e)}",
+                processing_metadata={"error": str(e)}
+            )
     
     async def run_ai_analysis(self, request: AIAnalysisRequest) -> AIAnalysisResult:
         start_time = datetime.now()
@@ -196,14 +262,11 @@ class AIAnalysisOrchestrator:
         primary_path = Path(request.primary_image_path)
         is_nifti = primary_path.suffix in ['.nii', '.gz'] or str(primary_path).endswith('.nii.gz')
 
-        print(f"\n🔍 PRIMARY IMAGE PATH CHECK")
-        print(f"   Path: {primary_path}")
-        print(f"   Suffix: {primary_path.suffix}")
-        print(f"   Is NIfTI: {is_nifti}")
+        self._logger.debug(f"Primary image path check: {primary_path}")
+        self._logger.debug(f"Suffix: {primary_path.suffix}, Is NIfTI: {is_nifti}")
 
-        if is_nifti and primary_path.exists():
-            # Use existing NIfTI file directly to avoid double conversion and axis issues
-            print(f"   ✅ Using existing NIfTI file directly (no reconversion)")
+        if is_nifti:
+            self._logger.info("Using existing NIfTI file directly (no reconversion)")
             temp_nifti_files["t2w"] = primary_path
 
             # Still need to load as MedicalImage for metadata and original reference
@@ -211,12 +274,12 @@ class AIAnalysisOrchestrator:
             original_images["primary"] = primary_image
         else:
             # Load and convert to NIfTI
-            print(f"   🔄 Loading and converting to NIfTI")
+            self._logger.info("Loading and converting to NIfTI")
             primary_image = await self._load_medical_image(request.primary_image_path)
             original_images["primary"] = primary_image
 
-            t2w_nifti_path = await self._convert_single_image_to_nifti(
-                primary_image, f"{analysis_id}_0000"
+            t2w_nifti_path = self._image_conversion_service.convert_to_nifti(
+                primary_image, self._temp_storage, f"{analysis_id}_0000"
             )
             temp_nifti_files["t2w"] = t2w_nifti_path
 
@@ -234,8 +297,8 @@ class AIAnalysisOrchestrator:
                     # Convert to NIfTI
                     channel_map = {"adc": "0001", "hbv": "0002"}
                     channel_num = channel_map.get(seq_name.lower(), "0003")
-                    seq_nifti_path = await self._convert_single_image_to_nifti(
-                        seq_image, f"{analysis_id}_{channel_num}_original"
+                    seq_nifti_path = self._image_conversion_service.convert_to_nifti(
+                        seq_image, self._temp_storage, f"{analysis_id}_{channel_num}_original"
                     )
 
                     # REGISTER to T2W space (CRITICAL for csPCa)
@@ -281,17 +344,17 @@ class AIAnalysisOrchestrator:
         except ImportError:
             raise AIAnalysisError("SimpleITK required for image registration")
 
-        print(f"\n🔧 REGISTERING {sequence_name} TO T2W SPACE")
-        print(f"   Fixed (reference): {fixed_path.name}")
-        print(f"   Moving (to register): {moving_path.name}")
-
+        self._logger.info(f"Registering {sequence_name} to T2W space")
+        self._logger.debug(f"Fixed (reference): {fixed_path.name}")
+        self._logger.debug(f"Moving (to register): {moving_path.name}")
+        
         try:
             # Read images
             fixed_image = sitk.ReadImage(str(fixed_path))
             moving_image = sitk.ReadImage(str(moving_path))
 
-            print(f"   Fixed size: {fixed_image.GetSize()}, spacing: {fixed_image.GetSpacing()}")
-            print(f"   Moving size: {moving_image.GetSize()}, spacing: {moving_image.GetSpacing()}")
+            self._logger.debug(f"Fixed size: {fixed_image.GetSize()}, spacing: {fixed_image.GetSpacing()}")
+            self._logger.debug(f"Moving size: {moving_image.GetSize()}, spacing: {moving_image.GetSpacing()}")
 
             # Simple resampling to fixed grid (identity transform)
             # This assumes images are already roughly aligned (same patient, same session)
@@ -306,14 +369,18 @@ class AIAnalysisOrchestrator:
                 moving_image.GetPixelID()         # Keep original pixel type
             )
 
-            print(f"   Registered size: {registered_image.GetSize()}")
-            print(f"   Registered spacing: {registered_image.GetSpacing()}")
+            self._logger.debug(f"Registered size: {registered_image.GetSize()}")
+            self._logger.debug(f"Registered spacing: {registered_image.GetSpacing()}")
 
             # Save registered image
             output_path = self._temp_storage / f"{output_suffix}.nii.gz"
             sitk.WriteImage(registered_image, str(output_path), useCompression=True)
-
-            print(f"   ✅ Saved registered {sequence_name} to: {output_path.name}\n")
+            
+            # Verify file creation
+            if not output_path.exists():
+                raise AIAnalysisError(f"Failed to save registered {sequence_name}")
+                
+            self._logger.info(f"Saved registered {sequence_name} to: {output_path.name}")
 
             self._logger.info(
                 f"Registered {sequence_name}: {moving_image.GetSize()} → {registered_image.GetSize()}"
@@ -335,49 +402,7 @@ class AIAnalysisOrchestrator:
             
         return medical_image
     
-    async def _convert_single_image_to_nifti(
-        self, 
-        medical_image: MedicalImage,
-        temp_filename_base: str
-    ) -> Path:
-        try:
-            import SimpleITK as sitk
-        except ImportError:
-            raise AIAnalysisError("SimpleITK not available for format conversion")
-        
-        temp_file = self._temp_storage / f"{temp_filename_base}.nii.gz"
-        
-        image_data = medical_image.image_data
-        MedicalShapeHandler.validate_medical_shape(image_data, expected_dims=3)
 
-        print("\n" + "="*60)
-        print("📥 LOADING ORIGINAL IMAGE")
-        print("="*60)
-        print(f"Image shape: {image_data.shape}")
-        print(f"Image dtype: {image_data.dtype}")
-        print(f"Spacing: ({medical_image.spacing.x}, {medical_image.spacing.y}, {medical_image.spacing.z})")
-        print("="*60 + "\n")
-
-        self._logger.info(f"Converting MedicalImage to NIfTI - Original shape: {image_data.shape}, dtype: {image_data.dtype}")
-
-        sitk_image = sitk.GetImageFromArray(image_data)
-        
-        spacing = medical_image.spacing
-        sitk_image.SetSpacing([spacing.x, spacing.y, spacing.z])
-        
-        if hasattr(medical_image, 'origin') and medical_image.origin:
-            sitk_image.SetOrigin(medical_image.origin)
-        else:
-            sitk_image.SetOrigin([0.0, 0.0, 0.0])
-            
-        if hasattr(medical_image, 'direction') and medical_image.direction:
-            sitk_image.SetDirection(medical_image.direction)
-        else:
-            sitk_image.SetDirection([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
-        
-        sitk.WriteImage(sitk_image, str(temp_file), useCompression=True)
-        
-        return temp_file
     
     async def _run_inference_on_nifti_files(
         self,
@@ -422,8 +447,8 @@ class AIAnalysisOrchestrator:
             if analysis_type in [AIAnalysisType.PROSTATE_GLAND, AIAnalysisType.ZONES_TZ_PZ]:
                 # Single channel: only T2W
                 input_files = [temp_nifti_files["t2w"]]
-                print(f"\n📋 INPUT FILES (Single-channel)")
-                print(f"   - T2W: {temp_nifti_files['t2w'].name}")
+                self._logger.info("Input files (Single-channel):")
+                self._logger.info(f" - T2W: {temp_nifti_files['t2w'].name}")
 
             elif analysis_type == AIAnalysisType.CSPCA_DETECTION:
                 # Multi-channel: T2W + ADC + HBV
@@ -435,10 +460,10 @@ class AIAnalysisOrchestrator:
                     temp_nifti_files["adc"],
                     temp_nifti_files["hbv"]
                 ]
-                print(f"\n📋 INPUT FILES (Multi-channel)")
-                print(f"   - Channel 0 (T2W): {temp_nifti_files['t2w'].name}")
-                print(f"   - Channel 1 (ADC): {temp_nifti_files['adc'].name}")
-                print(f"   - Channel 2 (HBV): {temp_nifti_files['hbv'].name}")
+                self._logger.info("Input files (Multi-channel):")
+                self._logger.info(f" - Channel 0 (T2W): {temp_nifti_files['t2w'].name}")
+                self._logger.info(f" - Channel 1 (ADC): {temp_nifti_files['adc'].name}")
+                self._logger.info(f" - Channel 2 (HBV): {temp_nifti_files['hbv'].name}")
 
             # Get AIModelService
             model_service = self._segmentation_service._model_service
@@ -469,14 +494,14 @@ class AIAnalysisOrchestrator:
                 else:
                     raise AIAnalysisError(f"Prediction output not found in {output_dir}")
 
-            print(f"\n📖 READING PREDICTION RESULT")
-            print(f"   File: {prediction_file.name}")
-
-            sitk_prediction = sitk.ReadImage(str(prediction_file))
-            prediction_array = sitk.GetArrayFromImage(sitk_prediction)
-
-            print(f"   Shape: {prediction_array.shape}")
-            print(f"   Unique labels: {np.unique(prediction_array)}\n")
+            self._logger.info(f"Reading prediction result: {prediction_file.name}")
+            
+            import nibabel as nib
+            nifti_img = nib.load(str(prediction_file))
+            prediction_array = nifti_img.get_fdata()
+            
+            self._logger.debug(f"Prediction shape: {prediction_array.shape}")
+            self._logger.debug(f"Unique labels: {np.unique(prediction_array)}")
 
             self._logger.info(f"Prediction completed: {prediction_array.shape}, unique labels: {np.unique(prediction_array)}")
 
@@ -538,25 +563,22 @@ class AIAnalysisOrchestrator:
         self._logger.info(f"  Value range: [{np.min(segmentation)}, {np.max(segmentation)}]")
         self._logger.info(f"  Unique labels: {np.unique(segmentation)}")
 
-        print("\n" + "="*60)
-        print("🔍 POSTPROCESSING NNUNET PREDICTION")
-        print("="*60)
-        print(f"Shape: {segmentation.shape}")
-        print(f"Dtype: {segmentation.dtype}")
-        print(f"Value range: [{np.min(segmentation)}, {np.max(segmentation)}]")
-        print(f"Unique labels: {np.unique(segmentation)}")
-        print(f"Non-zero voxels: {np.sum(segmentation > 0)}")
-        print("="*60 + "\n")
+        self._logger.info("Postprocessing nnUNet prediction")
+        self._logger.debug(f"Shape: {segmentation.shape}")
+        self._logger.debug(f"Dtype: {segmentation.dtype}")
+        self._logger.debug(f"Value range: [{np.min(segmentation)}, {np.max(segmentation)}]")
+        self._logger.debug(f"Unique labels: {np.unique(segmentation)}")
+        self._logger.debug(f"Non-zero voxels: {np.sum(segmentation > 0)}")
 
         # Remove extra dimensions if present
         # nnUNet may return (1, Z, Y, X) or (C, Z, Y, X), we need (Z, Y, X)
         original_shape = segmentation.shape
         while segmentation.ndim > 3:
             if segmentation.shape[0] == 1:
-                print(f"⚠️  Removing singleton dimension: {segmentation.shape} -> {segmentation.shape[1:]}")
+                self._logger.warning(f"Removing singleton dimension: {segmentation.shape} -> {segmentation.shape[1:]}")
                 segmentation = segmentation[0]
             else:
-                print(f"⚠️  Taking first channel from {segmentation.shape}")
+                self._logger.warning(f"Taking first channel from {segmentation.shape}")
                 segmentation = segmentation[0]
 
         # Validate 3D
@@ -564,16 +586,16 @@ class AIAnalysisOrchestrator:
             raise AIAnalysisError(f"Segmentation must be 3D, got shape {segmentation.shape}")
 
         if original_shape != segmentation.shape:
-            print(f"✅ Shape normalized: {original_shape} -> {segmentation.shape}")
+            self._logger.info(f"Shape normalized: {original_shape} -> {segmentation.shape}")
 
         # ========== POSTPROCESSING: Map labels to anatomical structures ==========
-        print(f"\n📊 APPLYING POSTPROCESSING FOR {analysis_type.value.upper()}")
+        self._logger.info(f"Applying postprocessing for {analysis_type.value.upper()}")
 
         if analysis_type == AIAnalysisType.PROSTATE_GLAND:
             # Map entire segmentation to unified mask
             normalized["unified_mask"] = segmentation
             normalized["prostate_mask"] = segmentation
-            print(f"   ✓ Mapped all labels to prostate gland")
+            self._logger.debug("Mapped all labels to prostate gland")
             self._logger.info("Postprocessing: Mapped to unified_mask for PROSTATE_GLAND")
 
         elif analysis_type == AIAnalysisType.ZONES_TZ_PZ:
@@ -582,15 +604,15 @@ class AIAnalysisOrchestrator:
             tz_mask = (segmentation == 2).astype(np.float32)
             normalized["peripheral_zone"] = pz_mask
             normalized["transition_zone"] = tz_mask
-            print(f"   ✓ Label 1 → Peripheral Zone ({np.sum(pz_mask > 0)} voxels)")
-            print(f"   ✓ Label 2 → Transition Zone ({np.sum(tz_mask > 0)} voxels)")
+            self._logger.debug(f"Label 1 -> Peripheral Zone ({np.sum(pz_mask > 0)} voxels)")
+            self._logger.debug(f"Label 2 -> Transition Zone ({np.sum(tz_mask > 0)} voxels)")
             self._logger.info(f"Postprocessing: Mapped zones - PZ: {np.sum(pz_mask > 0)}, TZ: {np.sum(tz_mask > 0)} voxels")
 
         elif analysis_type == AIAnalysisType.CSPCA_DETECTION:
             # Any non-zero label is a lesion
             lesion_mask = (segmentation > 0).astype(np.float32)
             normalized["suspicious_lesions"] = lesion_mask
-            print(f"   ✓ Labels > 0 → Suspicious Lesions ({np.sum(lesion_mask > 0)} voxels)")
+            self._logger.debug(f"Labels > 0 -> Suspicious Lesions ({np.sum(lesion_mask > 0)} voxels)")
             self._logger.info(f"Postprocessing: Mapped lesions - {np.sum(lesion_mask > 0)} voxels")
 
         # Generate confidence_map
@@ -603,14 +625,14 @@ class AIAnalysisOrchestrator:
             else:
                 confidence_map = probabilities
             normalized["confidence_map"] = confidence_map
-            print(f"   ✓ Created confidence map from probabilities")
+            self._logger.debug("Created confidence map from probabilities")
         else:
             # Create synthetic confidence map (0.95 where mask exists)
             confidence_map = np.where(segmentation > 0, 0.95, 0.0).astype(np.float32)
             normalized["confidence_map"] = confidence_map
-            print(f"   ✓ Created synthetic confidence map (0.95 for masked regions)")
+            self._logger.debug("Created synthetic confidence map (0.95 for masked regions)")
 
-        print(f"\n✅ Postprocessing complete. Output keys: {list(normalized.keys())}\n")
+        self._logger.info(f"Postprocessing complete. Output keys: {list(normalized.keys())}")
         self._logger.info(f"Postprocessing complete. Keys: {list(normalized.keys())}")
         return normalized
 
@@ -639,18 +661,16 @@ class AIAnalysisOrchestrator:
             self._logger.info(f"  Original image shape: {original_image.image_data.shape}")
             self._logger.info(f"  Confidence map shape: {confidence_map.shape}")
 
-            print("\n" + "="*60)
-            print("🔍 VALIDATING DIMENSIONS")
-            print("="*60)
-            print(f"Mask shape:          {mask_data.shape}")
-            print(f"Original image shape: {original_image.image_data.shape}")
-            print(f"Confidence map shape: {confidence_map.shape}")
+            self._logger.info("Validating dimensions")
+            self._logger.debug(f"Mask shape:          {mask_data.shape}")
+            self._logger.debug(f"Original image shape: {original_image.image_data.shape}")
+            self._logger.debug(f"Confidence map shape: {confidence_map.shape}")
 
             # Validate dimensions match
             if mask_data.shape != original_image.image_data.shape:
-                print("❌ DIMENSION MISMATCH DETECTED!")
-                print(f"   Mask: {mask_data.shape}")
-                print(f"   Image: {original_image.image_data.shape}")
+                self._logger.error("DIMENSION MISMATCH DETECTED!")
+                self._logger.error(f"   Mask: {mask_data.shape}")
+                self._logger.error(f"   Image: {original_image.image_data.shape}")
 
                 self._logger.error(f"DIMENSION MISMATCH!")
                 self._logger.error(f"  Mask: {mask_data.shape}")
@@ -658,16 +678,15 @@ class AIAnalysisOrchestrator:
 
                 # Try to fix if only axes are transposed
                 if sorted(mask_data.shape) == sorted(original_image.image_data.shape):
-                    print("⚠️  Shapes have same dimensions but different order")
-                    print("   This might indicate an axis transposition issue")
+                    self._logger.warning("Shapes have same dimensions but different order")
+                    self._logger.warning("This might indicate an axis transposition issue")
                     self._logger.warning("Shapes have same dimensions but different order - this might indicate axis transposition issue")
 
                 raise AIAnalysisError(
                     f"Mask dimensions {mask_data.shape} do not match image dimensions {original_image.image_data.shape}"
                 )
 
-            print("✅ Dimensions match!")
-            print("="*60 + "\n")
+            self._logger.info("Dimensions match!")
 
             prostate_segmentation = await self._segmentation_service._conversion_service.create_segmentation_from_prediction(
                 mask_data=mask_data,
@@ -698,7 +717,7 @@ class AIAnalysisOrchestrator:
         self,
         segmentations: List[MedicalSegmentation],
         original_image: MedicalImage,
-        opacity: float = 0.7,  # Opacidad por defecto aumentada a 70%
+        opacity: float = 0.7,  # Default opacity increased to 70%
         additional_sequences: Optional[Dict[str, MedicalImage]] = None
     ) -> List[OverlayVisualizationData]:
         overlay_data = []

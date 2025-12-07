@@ -91,9 +91,15 @@ class MedicalMainWindow(QMainWindow):
 
         ai_orchestrator = self._services.ai_analysis_orchestrator
         dynamic_config = self._services.dynamic_model_config_service
+        sequence_detector = self._services.sequence_detection_service
 
         # CRITICAL: Pass parent to prevent ghost window
-        ai_panel = AIAnalysisPanel(ai_orchestrator, dynamic_config, parent=self)
+        ai_panel = AIAnalysisPanel(
+            orchestrator=ai_orchestrator, 
+            dynamic_config_service=dynamic_config, 
+            sequence_detection_service=sequence_detector,
+            parent=self
+        )
         ai_panel.set_patient_browser(patient_browser)
         ai_panel.analysis_completed.connect(self._on_ai_analysis_completed)
         ai_panel.overlay_visibility_changed.connect(self._on_ai_overlay_visibility_changed)

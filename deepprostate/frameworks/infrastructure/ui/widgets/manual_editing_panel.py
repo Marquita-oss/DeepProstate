@@ -1,11 +1,11 @@
 """
 infrastructure/ui/widgets/manual_editing_panel.py
 
-Panel orquestador for herramientas of edición manual of imágenes médicas.
-Coordinates herramientas modulares manteniendo arquitectura limpia.
+Orchestrator panel for manual medical image editing tools.
+Coordinates modular tools maintaining clean architecture.
 
-RESPONSABILIDAD: Orquestación y coordinación of herramientas especializadas.
-NO implementa lógica of herramientas, solo las coordina.
+RESPONSIBILITY: Orchestration and coordination of specialized tools.
+Does NOT implement tool logic, only coordinates them.
 """
 
 from PyQt6.QtWidgets import (
@@ -20,7 +20,7 @@ from PyQt6.QtGui import QFont, QKeySequence, QShortcut
 import logging
 from typing import Optional, Dict, Any, List
 
-# Importar herramientas modulares
+# Import modular tools
 from .tools import (
     DistanceMeasurementTool, AngleMeasurementTool, ROITool,
     BrushTool, EraserTool, FillTool
@@ -30,19 +30,19 @@ from .shared import BaseTool
 
 class ManualEditingPanel(QWidget):
     """
-    Panel orquestador for herramientas of edición manual modularizadas.
+    Orchestrator panel for modularized manual editing tools.
     
-    ARQUITECTURA LIMPIA:
-    - Coordinates herramientas especializadas
-    - Mantiene separación entre herramientas of image base y segmentación
-    - Proporciona interfaz unificada without duplicar lógica
-    - Emite señales consolidadas for comunicación with ImageViewer
+    CLEAN ARCHITECTURE:
+    - Coordinates specialized tools
+    - Maintains separation between base image and segmentation tools
+    - Provides unified interface without duplicating logic
+    - Emits consolidated signals for communication with ImageViewer
     
-    RESPONSABILIDADES:
-    - Orquestación of herramientas
-    - Gestión of UI y layout
-    - Consolidación of señales
-    - Coordinatesción of estado entre herramientas
+    RESPONSIBILITIES:
+    - Tool orchestration
+    - UI and layout management
+    - Signal consolidation
+    - State coordination between tools
     """
     
     measurement_mode_changed = pyqtSignal(str)
@@ -88,7 +88,7 @@ class ManualEditingPanel(QWidget):
         
 
     def _setup_tools(self) -> None:
-        """Inicializa todas las herramientas modulares."""
+        """Initialize all modular tools."""
         self._measurement_tools = {
             "distance": DistanceMeasurementTool(self),
             "angle": AngleMeasurementTool(self),
@@ -103,12 +103,12 @@ class ManualEditingPanel(QWidget):
         
     
     def _setup_ui(self) -> None:
-        """Configura la interfaz orquestadora with tabs organizados."""
+        """Configures the orchestrator interface with organized tabs."""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(12)
         
-        # Título of the panel
+        # Panel title
         title_label = QLabel("🛠️ Manual Editing Tools")
         title_label.setFont(QFont("Arial", 12, QFont.Weight.Bold))
         title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -140,14 +140,14 @@ class ManualEditingPanel(QWidget):
         self._deactivate_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
     
     def _create_separator(self) -> QFrame:
-        """Crea una línea separadora."""
+        """Creates a separator line."""
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.HLine)
         separator.setFrameShadow(QFrame.Shadow.Sunken)
         return separator
     
     def _create_slice_info_widget(self) -> QLabel:
-        """Crea widget simple with información of the slice actual."""
+        """Creates simple widget with current slice information."""
         self._measurements_slice_info_label = QLabel("Axial 0/1 (0.0mm)")
         self._measurements_slice_info_label.setFont(QFont("monospace", 10, QFont.Weight.Bold))
         self._measurements_slice_info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -165,11 +165,11 @@ class ManualEditingPanel(QWidget):
         return self._measurements_slice_info_label
     
     def _create_unified_measurement_interface(self) -> QWidget:
-        """Crea la interfaz unificada for selección of herramientas of medición."""
+        """Creates unified interface for measurement tool selection."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         
-        # Selector of herramienta with botones of radio
+        # Tool selector with radio buttons
         tools_layout = QHBoxLayout()
         self._tool_button_group = QButtonGroup()
         
@@ -193,18 +193,18 @@ class ManualEditingPanel(QWidget):
         
         layout.addLayout(tools_layout)
         
-        # Label dinámico of instrucciones
+        # Dynamic instruction label
         self._dynamic_status_label = QLabel("Select a measurement tool above")
         self._dynamic_status_label.setStyleSheet("color: #666; font-style: italic; padding: 8px; text-align: center;")
         self._dynamic_status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self._dynamic_status_label)
         
-        # Tabla of mediciones
+        # Measurements table
         self._measurements_table = QTableWidget()
         self._measurements_table.setColumnCount(4)
         self._measurements_table.setHorizontalHeaderLabels(["Type", "Value", "Unit", "Slice"])
         
-        # Configure tabla
+        # Configure table
         header = self._measurements_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)  # Type
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)          # Value
@@ -215,7 +215,7 @@ class ManualEditingPanel(QWidget):
         self._measurements_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._measurements_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         
-        # Habilitar foco for eventos of teclado
+        # Enable focus for keyboard events
         self._measurements_table.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         
         layout.addWidget(self._measurements_table)
@@ -223,7 +223,7 @@ class ManualEditingPanel(QWidget):
         return widget
     
     def _on_tool_selected(self, tool_name: str) -> None:
-        """Handles la selección of herramienta unificada."""
+        """Handles unified tool selection."""
         for name, tool in self._measurement_tools.items():
             if name != tool_name and tool.is_active:
                 tool.deactivate()
@@ -254,11 +254,11 @@ class ManualEditingPanel(QWidget):
                     button.setChecked(False)
     
     def _create_measurement_tab(self) -> QWidget:
-        """Crea el tab of herramientas of medición."""
+        """Creates the measurement tools tab."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         
-        # Información of the tab
+        # Tab information
         info_label = QLabel("Tools for measuring on the base image")
         info_label.setStyleSheet("color: #666; font-style: italic; padding: 5px;")
         layout.addWidget(info_label)
@@ -272,7 +272,7 @@ class ManualEditingPanel(QWidget):
         return widget
     
     def _create_segmentation_tab(self) -> QWidget:
-        """Crea el tab of herramientas of segmentación unificado."""
+        """Creates the unified segmentation tools tab."""
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setSpacing(8)
@@ -300,10 +300,10 @@ class ManualEditingPanel(QWidget):
         return widget
     
     def _create_global_actions(self) -> QHBoxLayout:
-        """Crea botones of acción global."""
+        """Creates global action buttons."""
         layout = QHBoxLayout()
         
-        # Botón for desactivar herramientas inteligentemente
+        # Button to intelligently deactivate tools
         deactivate_all_button = QPushButton("⏹️ Deactivate All")
         deactivate_all_button.setToolTip(
             "Smart deactivation:\n"
@@ -317,7 +317,7 @@ class ManualEditingPanel(QWidget):
         
         layout.addStretch()
         
-        # Botón for borrar datos permanentemente
+        # Button to permanently clear data
         clear_all_button = QPushButton("🗑️ Clear All")
         clear_all_button.setToolTip(
             "⚠️ PERMANENTLY delete all data:\n"
@@ -331,7 +331,7 @@ class ManualEditingPanel(QWidget):
         return layout
     
     def _create_active_segmentation_selector(self) -> QWidget:
-        """Crea el selector of segmentación activa."""
+        """Creates the active segmentation selector."""
         group = QGroupBox("📋 Active Segmentation")
         layout = QHBoxLayout(group)
 
@@ -358,7 +358,7 @@ class ManualEditingPanel(QWidget):
         return group
     
     def _create_grouped_editing_tools(self) -> QWidget:
-        """Crea las herramientas of edición agrupadas."""
+        """Creates grouped editing tools."""
         group = QGroupBox("🛠️ Editing Tools")
         layout = QGridLayout(group)
         layout.setSpacing(8)
@@ -385,11 +385,11 @@ class ManualEditingPanel(QWidget):
         return group
     
     def _create_contextual_tool_settings(self) -> QWidget:
-        """Crea configuración contextual basada in herramienta activa."""
+        """Creates contextual settings based on active tool."""
         group = QGroupBox("⚙️ Tool Settings")
         layout = QVBoxLayout(group)
         
-        # Configuración of tamaño (común for brush y eraser)
+        # Size configuration (common for brush and eraser)
         size_layout = QHBoxLayout()
         size_layout.addWidget(QLabel("Size:"))
         
@@ -404,23 +404,23 @@ class ManualEditingPanel(QWidget):
         size_layout.addWidget(self._size_label)
         layout.addLayout(size_layout)
         
-        # Configuración específica (hardness, tolerance, etc.)
+        # Specific configuration (hardness, tolerance, etc.)
         self._specific_settings_widget = QWidget()
         self._specific_settings_layout = QVBoxLayout(self._specific_settings_widget)
         layout.addWidget(self._specific_settings_widget)
         
-        # Inicialmente vacío, se actualiza según herramienta activa
+        # Initially empty, updates based on active tool
         self._update_contextual_settings("brush")
         
         return group
     
     def _create_segmentation_actions(self) -> QWidget:
-        """Crea las acciones of control of segmentación."""
+        """Creates segmentation control actions."""
         group = QGroupBox("🔄 Actions")
         group.setVisible(True)  # Force visible
         layout = QHBoxLayout(group)
         
-        # Historial
+        # History
         self._undo_button = QPushButton("↶")
         self._undo_button.setToolTip("Undo last edit")
         self._undo_button.setFixedSize(35, 25)
@@ -437,7 +437,7 @@ class ManualEditingPanel(QWidget):
         
         layout.addWidget(self._create_mini_separator())
         
-        # Aplicar/Cancelar cambios
+        # Apply/Cancel changes
         self._apply_button = QPushButton("✓ Apply")
         self._apply_button.setStyleSheet("background-color: #4CAF50; color: white;")
         self._apply_button.clicked.connect(self._apply_changes)
@@ -452,7 +452,7 @@ class ManualEditingPanel(QWidget):
         
         layout.addWidget(self._create_mini_separator())
         
-        # Guardar
+        # Save
         self._save_segmentation_button = QPushButton("💾 Save")
         self._save_segmentation_button.setToolTip("Save current segmentation to file")
         self._save_segmentation_button.clicked.connect(self._save_segmentation_to_file)
@@ -461,16 +461,16 @@ class ManualEditingPanel(QWidget):
         return group
     
     def _create_live_segmentation_info(self) -> QWidget:
-        """Crea información in tiempo real of la segmentación."""
+        """Creates real-time segmentation information."""
         group = QGroupBox("📊 Live Info")
         layout = QVBoxLayout(group)
         
-        # Info principal
+        # Main info
         self._slice_info_label = QLabel("Slice: 1/1 (Axial)")
         self._slice_info_label.setStyleSheet("font-weight: bold;")
         layout.addWidget(self._slice_info_label)
         
-        # Métricas in tiempo real
+        # Real-time metrics
         metrics_layout = QHBoxLayout()
         self._volume_label = QLabel("Vol: 0.0 cm³")
         self._voxels_label = QLabel("Voxels: 0")
@@ -486,7 +486,7 @@ class ManualEditingPanel(QWidget):
         return group
     
     def _create_mini_separator(self) -> QFrame:
-        """Crea un separador mini vertical."""
+        """Creates a mini vertical separator."""
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.VLine)
         separator.setFrameShadow(QFrame.Shadow.Sunken)
@@ -495,7 +495,7 @@ class ManualEditingPanel(QWidget):
     
     
     def _on_tool_size_changed(self, value: int) -> None:
-        """Handles cambio of tamaño of herramienta of forma centralizada."""
+        """Handles tool size change centrally."""
         self._size_label.setText(f"{value}px")
 
         if self._active_segmentation_tool and self._active_segmentation_tool in ["brush", "eraser"]:
@@ -507,7 +507,7 @@ class ManualEditingPanel(QWidget):
 
     
     def _update_contextual_settings(self, tool_name: str) -> None:
-        """Actualiza configuración específica según herramienta activa."""
+        """Updates specific configuration based on active tool."""
         for i in reversed(range(self._specific_settings_layout.count())):
             child = self._specific_settings_layout.takeAt(i)
             if child.widget():
@@ -532,7 +532,7 @@ class ManualEditingPanel(QWidget):
             self._specific_settings_layout.addLayout(tolerance_layout)
     
     def _update_tool_buttons_state(self, active_tool: Optional[str]) -> None:
-        """Actualiza el estado visual of the botones of herramientas."""
+        """Updates the visual state of tool buttons."""
         if hasattr(self, '_brush_button'):
             self._brush_button.setChecked(False)
         if hasattr(self, '_eraser_button'):
@@ -548,7 +548,7 @@ class ManualEditingPanel(QWidget):
             self._fill_button.setChecked(True)
     
     def _setup_connections(self) -> None:
-        """Configura las conexiones entre herramientas y señales of the orquestador."""
+        """Configures connections between tools and orchestrator signals."""
         for tool_name, tool in self._measurement_tools.items():
             tool.tool_activated.connect(lambda name=tool_name: self._on_measurement_tool_activated(name))
             tool.tool_deactivated.connect(lambda name=tool_name: self._on_measurement_tool_deactivated(name))
@@ -565,7 +565,7 @@ class ManualEditingPanel(QWidget):
         self._measurements_table.keyPressEvent = self._on_table_key_press
     
     def _on_measurement_tool_activated(self, tool_name: str) -> None:
-        """Handles la activación of una herramienta of medición."""
+        """Handles measurement tool activation."""
         for name, tool in self._measurement_tools.items():
             if name != tool_name and tool.is_active:
                 tool.deactivate()
@@ -580,17 +580,17 @@ class ManualEditingPanel(QWidget):
         self.measurement_mode_changed.emit(tool_name)
     
     def _on_measurement_tool_deactivated(self, tool_name: str) -> None:
-        """Handles la desactivación of una herramienta of medición."""
+        """Handles measurement tool deactivation."""
         if self._active_measurement_tool == tool_name:
             self._active_measurement_tool = None
             self.measurement_mode_changed.emit("")
     
     def _on_measurement_created(self, measurement: Dict[str, Any]) -> None:
-        """Handles la creación of nuevas mediciones y actualiza la tabla."""
+        """Handles new measurement creation and updates the table."""
         measurement['slice_info'] = self._current_slice_info.copy()
     
     def _on_segmentation_tool_activated(self, tool_name: str) -> None:
-        """Handles la activación of una herramienta of segmentación."""
+        """Handles segmentation tool activation."""
         for name, tool in self._segmentation_tools.items():
             if name != tool_name and tool.is_active:
                 tool.deactivate()
@@ -608,18 +608,18 @@ class ManualEditingPanel(QWidget):
         self.segmentation_tool_changed.emit(tool_name)
     
     def _on_segmentation_tool_deactivated(self, tool_name: str) -> None:
-        """Handles la desactivación of una herramienta of segmentación."""
+        """Handles segmentation tool deactivation."""
         if self._active_segmentation_tool == tool_name:
             self._active_segmentation_tool = None
             
-            # Update UI of botones
+            # Update button UI
             self._update_tool_buttons_state(None)
             
             self.segmentation_tool_changed.emit("")
     
     def deactivate_all_tools(self) -> None:
         """
-        Desactiva herramientas of forma inteligente según el contexto actual.
+        Intelligently deactivates tools based on current context.
         """
         current_tab_index = self._tab_widget.currentIndex()
         current_tab_name = self._tab_widget.tabText(current_tab_index)
@@ -677,7 +677,7 @@ class ManualEditingPanel(QWidget):
             self.logger.debug(f"Deactivated tools: {types_str}")
 
     def _save_segmentation_to_file(self) -> None:
-        """Guarda la segmentación actual a un archivo."""
+        """Saves current segmentation to a file."""
         try:
             active_overlay_id = self._get_active_overlay_id()
             if not active_overlay_id:
@@ -725,7 +725,7 @@ class ManualEditingPanel(QWidget):
             QMessageBox.critical(self, "Save Error", f"Failed to save segmentation:\n{str(e)}")
 
     def _clear_all(self) -> None:
-        """Borra permanentemente todas las mediciones y segmentaciones with confirmación."""
+        """Permanently deletes all measurements and segmentations with confirmation."""
         from PyQt6.QtWidgets import QMessageBox
 
         reply = QMessageBox.question(
@@ -750,40 +750,40 @@ class ManualEditingPanel(QWidget):
             )
 
     def get_active_measurement_tool(self) -> Optional[str]:
-        """Obtiene la herramienta of medición activa."""
+        """Gets the active measurement tool."""
         return self._active_measurement_tool
     
     def get_active_segmentation_tool(self) -> Optional[str]:
-        """Obtiene la herramienta of segmentación activa."""
+        """Gets the active segmentation tool."""
         return self._active_segmentation_tool
     
     def get_measurement_tool(self, tool_name: str) -> Optional[BaseTool]:
-        """Obtiene una herramienta of medición específica."""
+        """Gets a specific measurement tool."""
         return self._measurement_tools.get(tool_name)
     
     def get_segmentation_tool(self, tool_name: str) -> Optional[BaseTool]:
-        """Obtiene una herramienta of segmentación específica."""
+        """Gets a specific segmentation tool."""
         return self._segmentation_tools.get(tool_name)
     
     def update_available_segmentations(self, segmentations: List[Dict[str, Any]]) -> None:
         """
-        Actualiza las segmentaciones disponibles in the selector.
+        Updates available segmentations in the selector.
         
         Args:
-            segmentations: Lista of diccionarios with info of segmentaciones
-                         Cada dict debe tener: {'name', 'path', 'type', 'confidence'}
+            segmentations: List of dictionaries with segmentation info
+                         Each dict must have: {'name', 'path', 'type', 'confidence'}
         """
         if not hasattr(self, '_segmentation_selector'):
             return
             
-        # Limpiar selector actual
+        # Clear current selector
         self._segmentation_selector.clear()
         
         if not segmentations:
             self._segmentation_selector.addItem("No segmentation loaded")
             return
         
-        # Add segmentaciones disponibles
+        # Add available segmentations
         for seg in segmentations:
             name = seg.get('name', 'Unknown')
             seg_type = seg.get('type', 'Unknown')
@@ -792,21 +792,21 @@ class ManualEditingPanel(QWidget):
             # Show only the name, remove type and confidence info
             display_name = name
                 
-            # Guardar datos completos in the item
+            # Save full data in the item
             self._segmentation_selector.addItem(display_name)
             self._segmentation_selector.setItemData(
                 self._segmentation_selector.count() - 1, 
                 seg
             )
         
-        # Seleccionar la primera by defecto
+        # Select the first one by default
         if segmentations:
             self._segmentation_selector.setCurrentIndex(0)
         
     
     
     def get_current_segmentation(self) -> Optional[Dict[str, Any]]:
-        """Obtiene la segmentación actualmente seleccionada."""
+        """Gets the currently selected segmentation."""
         if not hasattr(self, '_segmentation_selector'):
             return None
             
@@ -817,7 +817,7 @@ class ManualEditingPanel(QWidget):
         return self._segmentation_selector.itemData(current_index)
     
     def update_slice_info(self, plane: str, index: int, total_slices: int, position_mm: float = 0.0) -> None:
-        """Actualiza la información of the slice actual."""
+        """Updates current slice information."""
         self._current_slice_info.update({
             "plane": plane,
             "index": index, 
@@ -830,47 +830,46 @@ class ManualEditingPanel(QWidget):
         if position_mm != 0.0:
             slice_text += f" ({position_mm:.1f}mm)"
         
-        # Update ambos labels si existen
+        # Update both labels if they exist
         if hasattr(self, '_measurements_slice_info_label'):
             self._measurements_slice_info_label.setText(slice_text)
         if hasattr(self, '_slice_info_label'):
             self._slice_info_label.setText(slice_text)
-        # Note: No llamamos _update_slice_measurements_display() aquí
-        # porque será llamado by update_measurements_for_slice() with los datos correctos
+        # Note: We don't call _update_slice_measurements_display() here because it will be called by update_measurements_for_slice() with the correct data
     
     def update_measurements_for_slice(self, measurements_data: Dict[str, List[Dict]]) -> None:
-        """Actualiza las herramientas of medición with datos of the slice actual."""
-        # Get la clave of the slice actual
+        """Updates measurement tools with current slice data."""
+        # Get current slice key
         current_slice_key = f"{self._current_slice_info['plane']}_{self._current_slice_info['index']:03d}"
         current_measurements = measurements_data.get(current_slice_key, [])
         
-        # Solo actualizar la tabla - las herramientas ya no tienin displays individuales
+        # Only update the table - tools no longer have individual displays
         self._update_slice_measurements_display(current_measurements)
     
     def _update_slice_measurements_display(self, measurements: Optional[List[Dict]] = None) -> None:
-        """Actualiza la tabla of mediciones of the slice actual."""
-        # Limpiar tabla
+        """Updates the measurement table for the current slice."""
+        # Clear table
         self._measurements_table.setRowCount(0)
         
         if measurements is None or not measurements:
             return
         
-        # Configure tabla with the número correcto of filas
+        # Configure table with correct number of rows
         self._measurements_table.setRowCount(len(measurements))
         
-        # Colores médicos profesionales - consistentes with visualizador
+        # Professional medical colors - consistent with viewer
         type_colors = {
-            'distance': '#2E7D32',  # Verof médico
-            'angle': '#0D47A1',     # Azul médico profundo  
-            'roi': '#9C27B0'        # Púrpura médico
+            'distance': '#2E7D32',  # Medical green
+            'angle': '#0D47A1',     # Deep medical blue  
+            'roi': '#9C27B0'        # Medical purple
         }
         
-        # Llenar tabla
+        # Populate table
         for row, measurement in enumerate(measurements):
             m_type = measurement.get('type', 'unknown')
             color = type_colors.get(m_type, '#333333')
             
-            # Columna Type
+            # Type Column
             type_item = QTableWidgetItem(m_type.capitalize())
             type_item.setForeground(QBrush(QColor(color)))
             font = type_item.font()
@@ -878,7 +877,7 @@ class ManualEditingPanel(QWidget):
             type_item.setFont(font)
             self._measurements_table.setItem(row, 0, type_item)
             
-            # Columna Value
+            # Value Column
             if m_type == 'distance':
                 distance_px = measurement.get('distance', 0)
                 distance_mm = measurement.get('distance_mm', 0)
@@ -896,7 +895,7 @@ class ManualEditingPanel(QWidget):
             value_item.setForeground(QBrush(QColor(color)))
             self._measurements_table.setItem(row, 1, value_item)
             
-            # Columna Unit
+            # Unit Column
             unit = measurement.get('unit', '')
             if m_type == 'distance':
                 unit = 'mm/px'
@@ -908,47 +907,50 @@ class ManualEditingPanel(QWidget):
             unit_item = QTableWidgetItem(unit)
             self._measurements_table.setItem(row, 2, unit_item)
             
-            # Columna Slice
+            unit_item = QTableWidgetItem(unit)
+            self._measurements_table.setItem(row, 2, unit_item)
+            
+            # Slice Column
             slice_info = measurement.get('slice_info', {})
             slice_text = slice_info.get('slice_key', 'Current')
             slice_item = QTableWidgetItem(slice_text)
             self._measurements_table.setItem(row, 3, slice_item)
         
-        # Guardar datos actuales for referencias posteriores
+        # Save current data for future reference
         self._current_measurements_data = measurements if measurements else []
     
     def _on_table_selection_changed(self) -> None:
-        """Handles el cambio of selección in la tabla of mediciones."""
+        """Handles selection change in the measurements table."""
         try:
-            # Limpiar resaltado previo
+            # Clear previous highlighting
             self._clear_table_highlighting()
             
             selected_items = self._measurements_table.selectedItems()
             if not selected_items:
-                # No hay selección
+                # No selection
                 self._selected_measurement_row = -1
                 self._selected_measurement_data = None
                 return
             
-            # Get la fila seleccionada
+            # Get selected row
             selected_row = selected_items[0].row()
             
-            # Verify que la fila es válida
+            # Verify row is valid
             if selected_row < 0 or selected_row >= len(self._current_measurements_data):
                 return
             
-            # Update estado of selección
+            # Update selection state
             self._selected_measurement_row = selected_row
             self._selected_measurement_data = self._current_measurements_data[selected_row].copy()
             
-            # Add información of resaltado visual
+            # Add visual highlighting info
             for col in range(self._measurements_table.columnCount()):
                 item = self._measurements_table.item(selected_row, col)
                 if item:
-                    # Resaltar fila seleccionada with fondo suave
-                    item.setBackground(QBrush(QColor("#E3F2FD")))  # Azul muy claro
+                    # Highlight selected row with soft background
+                    item.setBackground(QBrush(QColor("#E3F2FD")))  # Very light blue
             
-            # Emitir señal for resaltar in canvas
+            # Emit signal to highlight on canvas
             if self._selected_measurement_data:
                 self.measurement_selected.emit(self._selected_measurement_data)
         
@@ -956,38 +958,38 @@ class ManualEditingPanel(QWidget):
             self.logger.error(f"Error in table selection handler: {e}")
     
     def _clear_table_highlighting(self) -> None:
-        """Limpia el resaltado visual of todas las filas of la tabla."""
+        """Clears visual highlighting from all table rows."""
         try:
             for row in range(self._measurements_table.rowCount()):
                 for col in range(self._measurements_table.columnCount()):
                     item = self._measurements_table.item(row, col)
                     if item:
-                        # Restaurar fondo by defecto
+                        # Restore default background
                         item.setBackground(QBrush(QColor("#FFFFFF")))
         except Exception as e:
             self.logger.error(f"Error clearing table highlighting: {e}")
     
     def _on_table_key_press(self, event) -> None:
-        """Handles eventos of teclado in la tabla of mediciones."""
+        """Handles keyboard events in the measurements table."""
         try:
-            # Verify si es la tecla Delete o Suprimir
+            # Check if key is Delete or Backspace
             if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
                 if self._selected_measurement_data is not None:
-                    # Emitir señal for borrar medición
+                    # Emit signal to delete measurement
                     measurement_type = self._selected_measurement_data.get('type', 'unknown') if isinstance(self._selected_measurement_data, dict) else 'unknown'
                     self.measurement_delete_requested.emit(self._selected_measurement_data)
 
-                    # Limpiar selección local
+                    # Clear local selection
                     self._selected_measurement_row = -1
                     self._selected_measurement_data = None
                 # No measurement selected for deletion
             else:
-                # Para otras teclas, llamar al handler original
+                # For other keys, call original handler
                 super(QTableWidget, self._measurements_table).keyPressEvent(event)
         
         except Exception as e:
             self.logger.error(f"Error in table key press handler: {e}")
-            # Fallback al handler original
+            # Fallback to original handler
             super(QTableWidget, self._measurements_table).keyPressEvent(event)
     
     def sync_with_image_viewer_segmentation(self, selection: str) -> None:
@@ -1034,7 +1036,7 @@ class ManualEditingPanel(QWidget):
         if hasattr(self, '_segmentation_selector') and self._segmentation_selector:
             self._segmentation_selector.currentTextChanged.connect(callback)
     
-    # === FUNCIONALIDADES DEL TAB ===
+    # === TAB FUNCTIONALITIES ===
     
     def _toggle_visibility(self) -> None:
         """Toggle visibility of the currently selected segmentation."""
@@ -1044,16 +1046,16 @@ class ManualEditingPanel(QWidget):
             
         is_visible = self._visibility_button.isChecked()
         
-        # Buscar la main window a través of la jerarquía
+        # Find main window through hierarchy
         main_window = self.window()
         if main_window and hasattr(main_window, '_ui_components'):
-            # Acceder al image viewer directamente
+            # Access image viewer directly
             image_viewer = main_window._ui_components.central_viewer
             if image_viewer and hasattr(image_viewer, '_overlay_service'):
-                # Construir el overlay ID basado in the nombre of la selección
+                # Construct overlay ID based on selection name
                 base_name = current_selection.split(" (")[0].strip()
                 
-                # Lógica similar a la of the método of selección original
+                # Logic similar to original selection method
                 overlay_index = 0
                 if "_Region_" in base_name:
                     region_num = int(base_name.split("_Region_")[-1])
@@ -1072,15 +1074,15 @@ class ManualEditingPanel(QWidget):
                 
                 target_overlay_id = f"auto_mask_{base_name}_{overlay_index}"
                 
-                # Cambiar solo la visibilidad of este overlay específico
+                # Change only the visibility of this specific overlay
                 image_viewer._overlay_service.set_overlay_visibility(target_overlay_id, is_visible)
                 
-                # Forzar actualización of the canvas
+                # Force canvas update
                 image_viewer._update_canvas_for_plane(image_viewer._active_view_plane)
         
     
     def _change_color(self) -> None:
-        """Opin color picker to change segmentation color."""
+        """Open color picker to change segmentation color."""
         from PyQt6.QtWidgets import QColorDialog
         from PyQt6.QtGui import QColor
         
@@ -1089,18 +1091,18 @@ class ManualEditingPanel(QWidget):
             self.logger.warning("No segmentation selected for color change")
             return
             
-        # Opin color picker
+        # Open color picker
         color = QColorDialog.getColor(QColor(255, 0, 0), self, "Choose Segmentation Color")
         if color.isValid():
-            # Implementar cambio of color real
+            # Implement real color change
             main_window = self.window()
             if main_window and hasattr(main_window, '_ui_components'):
                 image_viewer = main_window._ui_components.central_viewer
                 if image_viewer and hasattr(image_viewer, '_overlay_service'):
-                    # Construir el overlay ID basado in the nombre of la selección
+                    # Construct overlay ID based on selection name
                     base_name = current_selection.split(" (")[0].strip()
                     
-                    # Lógica similar a la of the método of visibilidad
+                    # Logic similar to visibility method
                     overlay_index = 0
                     if "_Region_" in base_name:
                         region_num = int(base_name.split("_Region_")[-1])
@@ -1119,10 +1121,10 @@ class ManualEditingPanel(QWidget):
                     
                     target_overlay_id = f"auto_mask_{base_name}_{overlay_index}"
                     
-                    # Cambiar color of the overlay específico - pasar QColor directamente
+                    # Change color of specific overlay - pass QColor directly
                     image_viewer._overlay_service.set_overlay_color(target_overlay_id, color)
                     
-                    # Forzar actualización of the canvas
+                    # Force canvas update
                     image_viewer._update_canvas_for_plane(image_viewer._active_view_plane)
                     
             else:
@@ -1132,8 +1134,8 @@ class ManualEditingPanel(QWidget):
         """Toggle activation of editing tools."""
         # Deactivate all other tools first
         for name, button in [("brush", getattr(self, '_brush_button', None)),
-                            ("eraser", getattr(self, '_eraser_button', None)),
-                            ("fill", getattr(self, '_fill_button', None))]:
+                             ("eraser", getattr(self, '_eraser_button', None)),
+                             ("fill", getattr(self, '_fill_button', None))]:
             if button and name != tool_name:
                 button.setChecked(False)
         
@@ -1331,15 +1333,15 @@ class ManualEditingPanel(QWidget):
         return self._history_index < len(self._history_stack) - 1
     
     def _add_to_history(self, state_data: Dict[str, Any]) -> None:
-        """MEJORADO: Add a new state to the history stack with real mask data."""
+        """IMPROVED: Add a new state to the history stack with real mask data."""
         try:
             # Remove any states after current index (when new action after undo)
             if self._history_index < len(self._history_stack) - 1:
                 self._history_stack = self._history_stack[:self._history_index + 1]
 
-            # NUEVO: Asegurar que tenemos datos reales of máscara
+            # NEW: Ensure we have real mask data
             if 'mask_data' not in state_data:
-                # Get datos reales si no están incluidos
+                # Get real data if not included
                 overlay_id = state_data.get('overlay_id') or self._get_active_overlay_id()
                 if overlay_id:
                     overlay_service = self._get_overlay_service()
@@ -1375,44 +1377,44 @@ class ManualEditingPanel(QWidget):
             self.logger.error(f"Error adding to history: {e}")
     
     def _apply_history_state(self, state_data: Dict[str, Any]) -> bool:
-        """MEJORADO: Apply a history state to the current segmentation using real mask data."""
+        """IMPROVED: Apply a history state to the current segmentation using real mask data."""
         try:
             overlay_service = self._get_overlay_service()
             if not overlay_service:
                 self.logger.error("No overlay service available for applying history state")
                 return False
 
-            # Get overlay_id of the estado o usar el activo
+            # Get overlay_id from state or use active one
             overlay_id = state_data.get('overlay_id') or self._get_active_overlay_id()
             if not overlay_id:
                 self.logger.error("No overlay ID available for applying history state")
                 return False
 
-            # NUEVO: Aplicar datos reales of máscara
+            # NEW: Apply real mask data
             if 'mask_data' in state_data and state_data['mask_data'] is not None:
-                # Restaurar la máscara directamente
+                # Restore mask directly
                 try:
                     overlay_service._segmentation_overlays[overlay_id] = state_data['mask_data'].copy()
 
-                    # Forzar actualización of visualización
+                    # Force visualization update
                     self._force_canvas_update()
 
-                    # Update métricas in tiempo real
+                    # Update real-time metrics
                     self._update_live_metrics(overlay_id)
 
                     return True
 
                 except Exception as restore_error:
                     self.logger.error(f"Error directly restoring mask data: {restore_error}")
-                    # Fallback al método original
+                    # Fallback to original method
                     pass
 
-            # Fallback: Usar método original of the overlay service
+            # Fallback: Use original overlay service method
             current_selection = self.get_current_segmentation_selection()
             success = overlay_service.apply_segmentation_state(current_selection, state_data)
 
             if success:
-                # Forzar actualización
+                # Force update
                 self._force_canvas_update()
                 self._update_live_metrics(overlay_id)
 
@@ -1451,25 +1453,25 @@ class ManualEditingPanel(QWidget):
     
     def _get_active_overlay_id(self):
         """
-        MEJORADO: Get the currently active overlay ID using synchronized state.
+        IMPROVED: Get the currently active overlay ID using synchronized state.
 
         Returns:
             Active overlay ID or None if not available
         """
-        # NUEVA ESTRATEGIA: Usar estado sincronizado primero
+        # NEW STRATEGY: Use synchronized state first
         if self._active_overlay_id:
             return self._active_overlay_id
 
-        # Fallback a la resolución manual si no hay estado sincronizado
+        # Fallback to manual resolution if no synchronized state
         try:
             current_selection = self.get_current_segmentation_selection()
             if not current_selection or current_selection == "None" or current_selection == "No segmentation loaded":
                 return None
 
-            # Usar el método of resolución mejorado
+            # Use improved resolution method
             overlay_id = self._resolve_overlay_id_for_selection(current_selection)
             if overlay_id:
-                # Update estado sincronizado for futuras llamadas
+                # Update synchronized state for future calls
                 self._active_overlay_id = overlay_id
                 self._active_segmentation_name = current_selection
 
@@ -1537,45 +1539,45 @@ class ManualEditingPanel(QWidget):
 
     def _on_segmentation_selection_changed(self, selection_text: str) -> None:
         """
-        Handles cambio of selección of segmentación y sincroniza with viewer.
+        Handles segmentation selection change and synchronizes with viewer.
 
-        Este es el método crítico que resuelve la comunicación Panel ↔ Viewer.
+        This is the critical method that resolves Panel ↔ Viewer communication.
         """
         try:
 
-            # Limpiar selección anterior
+            # Clear previous selection
             self._active_segmentation_name = None
             self._active_overlay_id = None
 
-            # Validate selección
+            # Validate selection
             if not selection_text or selection_text == "No segmentation loaded" or selection_text == "None":
-                # Emisión of señal with valores vacíos for desactivar
+                # Emit signal with empty values to deactivate
                 self.logger.debug(f"No segmentation selected: '{selection_text}'")
                 self.active_segmentation_changed.emit("", "")
                 return
 
-            # Get datos of la selección
+            # Get selection data
             current_index = self._segmentation_selector.currentIndex()
             segmentation_data = None
             if current_index >= 0:
                 segmentation_data = self._segmentation_selector.itemData(current_index)
 
-            # Resolver overlay ID usando múltiples estrategias
+            # Resolve overlay ID using multiple strategies
             overlay_id = self._resolve_overlay_id_for_selection(selection_text, segmentation_data)
 
             if overlay_id:
-                # Update estado interno
+                # Update internal state
                 self._active_segmentation_name = selection_text
                 self._active_overlay_id = overlay_id
 
-                # Informar al viewer
+                # Inform the viewer
                 self.active_segmentation_changed.emit(selection_text, overlay_id)
 
-                # Update info in tiempo real si hay métricas disponibles
+                # Update real-time info if metrics are available
                 self._update_live_metrics(overlay_id)
             else:
                 self.logger.error(f"Could not resolve overlay ID for selection: {selection_text}")
-                # Emitir señal vacía como fallback
+                # Emit empty signal as fallback
                 self.active_segmentation_changed.emit("", "")
 
         except Exception as e:
@@ -1583,24 +1585,24 @@ class ManualEditingPanel(QWidget):
 
     def _resolve_overlay_id_for_selection(self, selection_text: str, segmentation_data: dict = None) -> Optional[str]:
         """
-        Resuelve el overlay ID for una selección específica usando múltiples estrategias.
+        Resolves the overlay ID for a specific selection using multiple strategies.
 
         Args:
-            selection_text: Texto of la selección actual
-            segmentation_data: Datos adicionales of the item seleccionado
+            selection_text: Current selection text
+            segmentation_data: Additional data of the selected item
 
         Returns:
-            Overlay ID correspondiente o None si no se encuentra
+            Corresponding Overlay ID or None if not found
         """
         try:
             # Direct mapping for Region_ masks
             if "_Region_" in selection_text:
-                # Extraer base name y region number
+                # Extract base name and region number
                 parts = selection_text.split("_Region_")
                 base_name = parts[0]
                 region_num = parts[1]
 
-                # Mapeo directo: Region_1 -> _0, Region_2 -> _1
+                # Direct mapping: Region_1 -> _0, Region_2 -> _1
                 if region_num == "1":
                     overlay_suffix = "_0"
                 elif region_num == "2":
@@ -1620,37 +1622,37 @@ class ManualEditingPanel(QWidget):
             if not available_overlays:
                 return None
 
-            # Limpiar el texto of selección
+            # Clean selection text
             clean_selection = selection_text.split(" (")[0].strip()
 
-            # Estrategia 1: Usar datos of the item si están disponibles
+            # Strategy 1: Use item data if available
             if segmentation_data and isinstance(segmentation_data, dict):
                 if 'overlay_id' in segmentation_data:
                     return segmentation_data['overlay_id']
                 if 'path' in segmentation_data:
-                    # Intentar construir overlay_id from path
+                    # Attempt to construct overlay_id from path
                     for overlay_id in available_overlays:
                         if segmentation_data['path'] in overlay_id or overlay_id in segmentation_data['path']:
                             return overlay_id
 
-            # Estrategia 2: Coincidencia exacta
+            # Strategy 2: Exact match
             for overlay_id in available_overlays:
                 if overlay_id == clean_selection:
                     return overlay_id
 
-            # Estrategia 3: Coincidencia que contiene el texto (case insensitive)
+            # Strategy 3: Match containing text (case insensitive)
             for overlay_id in available_overlays:
                 if clean_selection.lower() in overlay_id.lower() or overlay_id.lower() in clean_selection.lower():
                     return overlay_id
 
-            # Estrategia 4: Coincidencia parcial with patrones comunes
+            # Strategy 4: Partial match with common patterns
             for overlay_id in available_overlays:
-                # Remover prefijos comunes for comparación
+                # Remove common prefixes for comparison
                 clean_overlay = overlay_id.replace("auto_mask_", "").replace("segmentation_", "")
                 if clean_selection.lower() in clean_overlay.lower():
                     return overlay_id
 
-            # Estrategia 5: Fallback al primer overlay disponible with warning
+            # Strategy 5: Fallback to first available overlay with warning
             if available_overlays:
                 self.logger.warning(f"No specific match for '{clean_selection}', using first available: {available_overlays[0]}")
                 return available_overlays[0]
@@ -1663,10 +1665,10 @@ class ManualEditingPanel(QWidget):
 
     def _update_live_metrics(self, overlay_id: str) -> None:
         """
-        Actualiza métricas in tiempo real for la segmentación activa.
+        Updates real-time metrics for the active segmentation.
 
         Args:
-            overlay_id: ID of the overlay for calcular métricas
+            overlay_id: Overlay ID for calculating metrics
         """
         try:
             if not (hasattr(self, '_volume_label') and hasattr(self, '_voxels_label')):
@@ -1826,16 +1828,15 @@ class ManualEditingPanel(QWidget):
 
     def clear_user_edits_only(self) -> bool:
         """
-        Limpia solo las ediciones of usuario, preservando las segmentaciones originales.
+        Clears only user edits, preserving original segmentations.
 
-        Esto restaura las máscaras editadas a su estado original, eliminando
-        solo las modificaciones hechas with herramientas of edición (brush, eraser, fill).
+        This restores edited masks to their original state, removing only modifications made with editing tools (brush, eraser, fill).
 
         Returns:
-            bool: True si se limpiaron ediciones exitosamente, False si no había ediciones o hubo error
+            bool: True if edits were successfully cleared, False if there were no edits or an error occurred
         """
         try:
-            # Solo proceder si hay historial of ediciones
+            # Only proceed if there is edit history
             if not self._history_stack:
                 return True
 
@@ -1844,7 +1845,7 @@ class ManualEditingPanel(QWidget):
                 self.logger.error("Cannot access overlay service for clearing edits")
                 return False
 
-            # Si tenemos datos originales guardados, restaurar a ese estado
+            # If we have saved original data, restore to that state
             if self._original_segmentation_data:
                 active_overlay_id = self._get_active_overlay_id()
                 if active_overlay_id:
@@ -1859,16 +1860,16 @@ class ManualEditingPanel(QWidget):
                 self.logger.error("No original segmentation data found - cannot restore to original state")
                 return False
 
-            # Limpiar solo el historial of ediciones, pero mantener los datos originales
+            # Clear only edit history, but keep original data
             self._history_stack.clear()
             self._history_index = -1
 
-            # NO resetear _original_segmentation_data - lo mantenemos for futuras restauraciones
+            # DO NOT reset _original_segmentation_data - keep it for future restorations
 
-            # Update botones y UI
+            # Update buttons and UI
             self._update_action_buttons()
 
-            # Forzar actualización of canvas
+            # Force canvas update
             self._force_canvas_update()
 
             return True

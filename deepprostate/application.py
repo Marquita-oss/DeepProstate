@@ -70,6 +70,7 @@ class DeepProstateApplication:
 
             self._splash_manager.update_progress("Setting up medical environment...")
             self._logger = self._setup_medical_environment()
+            self._configure_environment()
 
             self._splash_manager.update_progress("Validating medical prerequisites...")
             if not self._validate_medical_prerequisites():
@@ -119,13 +120,23 @@ class DeepProstateApplication:
         # Create all necessary directories using centralized path manager
         ensure_data_directories()
 
-        import os
-        os.environ['DEEPPROSTATE_VERSION'] = '2.0'
-        os.environ['ARCHITECTURE_TYPE'] = 'CLEAN'
-        os.environ['QT_AUTO_SCREEN_SCALE_FACTOR'] = '1'
-        os.environ['QT_ENABLE_HIGHDPI_SCALING'] = '1'
-
         return logger
+
+    def _configure_environment(self) -> None:
+        """Configure application environment variables."""
+        import os
+        # Default configuration
+        env_config = {
+            'DEEPPROSTATE_VERSION': '2.0',
+            'ARCHITECTURE_TYPE': 'CLEAN',
+            'QT_AUTO_SCREEN_SCALE_FACTOR': '1',
+            'QT_ENABLE_HIGHDPI_SCALING': '1'
+        }
+        
+        for key, value in env_config.items():
+            if key not in os.environ:
+                os.environ[key] = value
+                self._logger.debug(f"Set environment variable {key}={value}")
     
     def _validate_medical_prerequisites(self) -> bool:
         """Validate medical prerequisites for safe operation."""
@@ -363,40 +374,50 @@ class DeepProstateApplication:
             self._logger.error("Panel does not have _measurement_tools")
             return
             
-        available_tools = list(manual_panel._measurement_tools.keys())
-        
+        tool = manual_panel._measurement_tools.get(measurement_type)
+        if not tool:
+            self._logger.warning(f"No tool found for measurement type: {measurement_type}")
+            return
+
         if measurement_type == "distance":
-            tool = manual_panel._measurement_tools.get("distance")
-            if tool and hasattr(tool, 'add_measurement'):
-                points = measurement_data.get('points', [])
-                if len(points) >= 2:
-                    distance_mm = measurement_data.get('distance_mm', 0)
-                    distance_px = measurement_data.get('distance', 0)
-                    distance = distance_px if distance_px > 0 else distance_mm
-                    tool.add_measurement(points[0], points[1], distance)
-                else:
-                    self._logger.warning(f"Insufficient points for distance: {len(points)}")
-            else:
-                self._logger.error(f"Distance tool not valid or missing add_measurement method")
-                    
+            self._handle_distance_measurement(tool, measurement_data)
         elif measurement_type == "angle":
-            tool = manual_panel._measurement_tools.get("angle")
-            if tool and hasattr(tool, 'add_measurement'):
-                points = measurement_data.get('points', [])
-                if len(points) >= 3:
-                    angle = measurement_data.get('angle', 0)
-                    tool.add_measurement(points[0], points[1], points[2], angle)
-                else:
-                    self._logger.warning(f"Insufficient points for angle: {len(points)}")
-            else:
-                self._logger.error(f"Angle tool not valid or missing add_measurement method")
-                    
+            self._handle_angle_measurement(tool, measurement_data)
         elif measurement_type == "roi":
-            tool = manual_panel._measurement_tools.get("roi")
-            if tool and hasattr(tool, 'add_roi'):
-                area = measurement_data.get('area', 0)
-                coordinates = {"points": measurement_data.get('points', [])}
-                tool.add_roi("rectangle", coordinates, area)
+            self._handle_roi_measurement(tool, measurement_data)
+
+    def _handle_distance_measurement(self, tool, data: dict) -> None:
+        if not hasattr(tool, 'add_measurement'):
+            self._logger.error("Distance tool missing add_measurement method")
+            return
+            
+        points = data.get('points', [])
+        if len(points) >= 2:
+            distance = data.get('distance', 0) or data.get('distance_mm', 0)
+            tool.add_measurement(points[0], points[1], distance)
+        else:
+            self._logger.warning(f"Insufficient points for distance: {len(points)}")
+
+    def _handle_angle_measurement(self, tool, data: dict) -> None:
+        if not hasattr(tool, 'add_measurement'):
+            self._logger.error("Angle tool missing add_measurement method")
+            return
+
+        points = data.get('points', [])
+        if len(points) >= 3:
+            angle = data.get('angle', 0)
+            tool.add_measurement(points[0], points[1], points[2], angle)
+        else:
+            self._logger.warning(f"Insufficient points for angle: {len(points)}")
+
+    def _handle_roi_measurement(self, tool, data: dict) -> None:
+        if not hasattr(tool, 'add_roi'):
+            self._logger.error("ROI tool missing add_roi method")
+            return
+
+        area = data.get('area', 0)
+        coordinates = {"points": data.get('points', [])}
+        tool.add_roi("rectangle", coordinates, area)
     
     def _on_measurement_delete_requested(self, measurement_data: dict) -> None:
         """

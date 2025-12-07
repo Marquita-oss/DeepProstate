@@ -28,7 +28,9 @@ class NIfTIConversionError(Exception):
     pass
 
 
-class NIfTIConverter:
+from deepprostate.core.domain.services.image_conversion_service import ImageConversionService
+
+class NIfTIConverter(ImageConversionService):
     """
     Adapter for converting MedicalImage entities to NIfTI format.
 
@@ -64,7 +66,7 @@ class NIfTIConverter:
         self,
         medical_image: MedicalImage,
         temp_dir: Path,
-        filename: Optional[str] = None,
+        output_filename: Optional[str] = None,
         skip_if_exists: bool = True
     ) -> Path:
         """
@@ -100,10 +102,10 @@ class NIfTIConverter:
             # Don't create temp_dir - it's passed from orchestrator which already created it
             # temp_dir.mkdir(parents=True, exist_ok=True)
 
-            if filename is None:
-                filename = self._generate_filename(medical_image)
+            if output_filename is None:
+                output_filename = self._generate_filename(medical_image)
 
-            temp_path = temp_dir / filename
+            temp_path = temp_dir / output_filename
 
             if skip_if_exists and self._is_valid_existing_file(temp_path):
                 self._logger.info(f"Using existing NIfTI file: {temp_path}")

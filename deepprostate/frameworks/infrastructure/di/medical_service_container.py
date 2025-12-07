@@ -16,6 +16,7 @@ from deepprostate.frameworks.infrastructure.storage.dicom_repository import DICO
 from deepprostate.frameworks.infrastructure.visualization.vtk_renderer import MedicalVTKRenderer
 
 from deepprostate.core.domain.services.dynamic_model_config_service import DynamicModelConfigService
+from deepprostate.core.domain.services.config_service import ConfigService
 
 T = TypeVar('T')
 
@@ -26,6 +27,10 @@ class MedicalServiceContainer:
         self._config = config
         self._services: Dict[str, Any] = {}
         self._logger = logging.getLogger(__name__)
+
+        self._config_service = ConfigService()
+        self._config_service.load_from_dict(config)
+        self._services['config_service'] = self._config_service
 
         self._dynamic_model_config = DynamicModelConfigService()
         self._services['dynamic_model_config'] = self._dynamic_model_config
@@ -77,10 +82,12 @@ class MedicalServiceContainer:
         self._services['ai_segmentation_service'] = AISegmentationService(
             image_repo,  
             ai_config,
-            self._dynamic_model_config  
+            self._dynamic_model_config,
+            self._config_service
         )
         self._services['segmentation_editing_service'] = SegmentationEditingService(
-            image_repo 
+            image_repo,
+            self._config_service
         )
 
         from deepprostate.frameworks.infrastructure.coordination.medical_format_registry import MedicalFormatRegistry
@@ -88,12 +95,20 @@ class MedicalServiceContainer:
         # Don't pass temp_storage_path - let orchestrator use /tmp/deep_prostate with auto-cleanup
         # temp_storage_path = Path(self._config['storage_path']) / "temp"
 
+        from deepprostate.adapters.image_conversion.nifti_converter import NIfTIConverter
+        nifti_converter = NIfTIConverter()
+
         self._services['ai_analysis_orchestrator'] = AIAnalysisOrchestrator(
             segmentation_service=self._services['ai_segmentation_service'],
             format_registry=format_registry,
-            temp_storage_path=None  # Use system temp with auto-cleanup
+            image_conversion_service=nifti_converter,
+            temp_storage_path=None,  # Use system temp with auto-cleanup
+            config_service=self._config_service
         )
         
+        from deepprostate.core.domain.services.sequence_detection_service import SequenceDetectionService
+        self._services['sequence_detection_service'] = SequenceDetectionService()
+
         self._logger.debug("Medical application services initialized")
 
     def _initialize_infrastructure_services(self) -> None:
@@ -132,6 +147,10 @@ class MedicalServiceContainer:
     @property
     def dynamic_model_config_service(self) -> DynamicModelConfigService:
         return self._services['dynamic_model_config']
+
+    @property
+    def sequence_detection_service(self):
+        return self._services['sequence_detection_service']
     
     def get_service(self, service_type: Type[T]) -> T:
         for service in self._services.values():

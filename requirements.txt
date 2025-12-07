@@ -1,4 +1,4 @@
-# DeepProstate v1.4.3 - Python Dependencies
+# DeepProstate v1.4.4 - Python Dependencies
 # Medical Imaging Analysis Platform with AI
 # Python 3.9+ required
 
@@ -8,7 +8,7 @@
 
 # UI Framework
 PyQt6>=6.4.0
-pyqtdarktheme>=2.1.0
+pyqtdarktheme>=0.1.7
 
 # Numerical Computing
 numpy>=1.21.0

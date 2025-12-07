@@ -93,12 +93,8 @@ class MedicalImage:
         self._default_window_level = None
         self._current_window_level = None
     
-    def __del__(self):
-        try:
-            if hasattr(self, '_owns_data') and self._owns_data and hasattr(self, '_image_data'):
-                self._image_data = None
-        except:
-            pass
+    # __del__ method removed to rely on Python's garbage collection and avoid issues with circular references or unpredictable cleanup timing.
+    # If explicit cleanup is needed, a close() or dispose() method should be implemented and called explicitly.
     
     @property
     def image_data(self) -> np.ndarray:

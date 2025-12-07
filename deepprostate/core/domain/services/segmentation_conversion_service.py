@@ -7,14 +7,17 @@ import uuid
 from deepprostate.core.domain.entities.medical_image import MedicalImage
 from deepprostate.core.domain.entities.segmentation import (
     MedicalSegmentation, AnatomicalRegion, SegmentationType,
-    SegmentationMetrics, IntensityStatistics, ConfidenceLevel
+    SegmentationMetrics, IntensityStatistics, ConfidenceLevel,
+    SegmentationCreator
 )
 from deepprostate.core.domain.services.ai_model_service import AIModelService
+from deepprostate.core.domain.services.config_service import ConfigService
 
 
 class SegmentationConversionService:
-    def __init__(self, model_service: AIModelService):
+    def __init__(self, model_service: AIModelService, config_service: Optional[ConfigService] = None):
         self._model_service = model_service
+        self._config_service = config_service or ConfigService()
         self._logger = logging.getLogger(__name__)
         
         self._logger.info("SegmentationConversionService initialized with Clean Architecture")
@@ -47,10 +50,11 @@ class SegmentationConversionService:
                 anatomical_region=anatomical_region,
                 segmentation_type=SegmentationType.AUTOMATIC_AI,
                 creation_date=datetime.now(),
-                creator_id="ai_model",
+                creator_id=SegmentationCreator.AI_MODEL,
                 confidence_score=mean_confidence,
                 parent_image_uid=parent_image.image_id,
-                description=f"AI-generated {anatomical_region.value}"
+                description=f"AI-generated {anatomical_region.value}",
+                confidence_thresholds=self._config_service.get_confidence_thresholds()
             )
 
             self._logger.info(

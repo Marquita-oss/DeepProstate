@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepprostate"
-version = "1.4.3"
+version = "1.4.4"
 description = "AI-powered medical imaging analysis for prostate MRI"
 readme = "README.md"
 authors = [
@@ -45,7 +45,7 @@ dependencies = [
     "PyYAML>=6.0",
     "python-dateutil>=2.8.0",
     "PyQt6>=6.4.0",
-    "pyqtdarktheme>=2.1.0"
+    "pyqtdarktheme>=0.1.7"
 ]
 
 [project.optional-dependencies]

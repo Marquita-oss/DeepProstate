@@ -1,9 +1,9 @@
-# Medical Imaging Workstation - Configuración Principal
-# Configuración para aplicación de análisis de cáncer prostático
-# Versión: 2.5.0
-
+# Medical Imaging Workstation - Main Configuration
+# Configuration for prostate cancer analysis application
+# Version: 2.5.0
+ 
 # =============================================================================
-# CONFIGURACIÓN GENERAL DE LA APLICACIÓN
+# GENERAL APPLICATION CONFIGURATION
 # =============================================================================
 application:
   name: "Medical Imaging Workstation"
@@ -14,7 +14,7 @@ application:
   language: "en"  # en, es, fr, de
   
 # =============================================================================
-# RUTAS DEL SISTEMA
+# SYSTEM PATHS
 # =============================================================================
 storage_path: "./medical_data"
 models_path: "./models"
@@ -23,9 +23,9 @@ exports_path: "./exports"
 logs_path: "./logs"
 backups_path: "./backups"
 config_path: "./config"
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE REPOSITORIO Y ALMACENAMIENTO
+# REPOSITORY AND STORAGE CONFIGURATION
 # =============================================================================
 repository:
   type: "file_system"  # file_system, database
@@ -34,29 +34,36 @@ repository:
   backup_frequency_hours: 24
   max_studies_in_memory: 100  # Increased to remove potential constraint
   dicom_validation: "strict"  # strict, permissive, off
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE MODELOS DE IA
+# AI MODELS CONFIGURATION
 # =============================================================================
 ai_models:
-  # nnUNet para segmentación prostática
+  # nnUNet for prostate segmentation
   nnunet_model_path: "./models/nnunet_prostate"
   confidence_threshold: 0.7
   batch_size: 1
   use_gpu: true
   gpu_memory_fraction: 0.8
   model_precision: "float32"  # float16, float32
+ 
+  # Confidence grading thresholds (for ConfidenceLevel enum)
+  confidence_grading:
+    very_low: 0.3
+    low: 0.5
+    moderate: 0.7
+    high: 0.9
 
-  # Configuración de salida de predicciones
+  # Prediction output configuration
   predictions_output:
-    base_path: "./predictions"  # Directorio base para salidas de nnUNet
-    auto_create_dirs: true  # Crear automáticamente directorios si no existen
-    organize_by_task: true  # Organizar por tarea (prostate_whole, zones, lesions)
-    save_probabilities: false  # Guardar mapas de probabilidad (requiere más espacio)
-    save_npz: false  # Guardar archivos .npz con probabilidades
-    cleanup_after_conversion: true  # Limpiar archivos .nii.gz temporales después de convertir a máscaras
+    base_path: "./predictions"  # Base directory for nnUNet outputs
+    auto_create_dirs: true  # Automatically create directories if they don't exist
+    organize_by_task: true  # Organize by task (prostate_whole, zones, lesions)
+    save_probabilities: false  # Save probability maps (requires more space)
+    save_npz: false  # Save .npz files with probabilities
+    cleanup_after_conversion: true  # Cleanup temporary .nii.gz files after converting to masks
   
-  # Configuración de preprocesamiento
+  # Preprocessing configuration
   preprocessing:
     normalize_intensity: true
     resample_spacing: [1.0, 1.0, 1.0]  # mm
@@ -66,10 +73,10 @@ ai_models:
       ct_range: [-1000, 1000]  # HU
       mri_percentiles: [0.5, 99.5]
   
-  # Configuración de postprocesamiento
-  # NOTA: Estas opciones son aplicadas automáticamente cuando
-  # apply_refinement=True en AIAnalysisRequest
-  # TODO: En futuro, permitir override desde Advanced Settings UI
+  # Postprocessing configuration
+  # NOTE: These options are automatically applied when
+  # apply_refinement=True in AIAnalysisRequest
+  # TODO: In future, allow override from Advanced Settings UI
   postprocessing:
     remove_small_objects: true
     min_object_size: 100  # voxels
@@ -79,9 +86,9 @@ ai_models:
       enable_closing: true
       enable_opening: false
       kernel_size: 3
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE VISUALIZACIÓN
+# VISUALIZATION CONFIGURATION
 # =============================================================================
 visualization:
   default_theme: "dark"  # dark, light
@@ -109,7 +116,7 @@ visualization:
   texture_filtering: true
   
   volume_rendering:
-    sample_distance: 0.5  # Menor = mejor calidad, más lento
+    sample_distance: 0.5  # Lower = better quality, slower
     enable_shading: true
     gradient_opacity: true
     ambient_lighting: 0.4
@@ -122,9 +129,17 @@ visualization:
     enable_crosshairs: true
     show_annotations: true
     overlay_opacity: 0.4
+ 
+  # Overlay colors for anatomical regions (RGBA)
+  overlay_colors:
+    prostate_whole: [0.8, 0.6, 0.4, 0.7]           # Brown 70% opacity
+    prostate_peripheral_zone: [0.4, 0.8, 0.4, 0.7] # Green 70% opacity
+    prostate_transition_zone: [0.4, 0.4, 0.8, 0.7] # Blue 70% opacity
+    suspicious_lesion: [1.0, 0.8, 0.0, 0.7]        # Yellow 70% opacity
+    confirmed_cancer: [1.0, 0.2, 0.2, 0.7]         # Red 70% opacity
 
 # =============================================================================
-# CONFIGURACIÓN DE HERRAMIENTAS DE MEDICIÓN
+# MEASUREMENT TOOLS CONFIGURATION
 # =============================================================================
 measurement_tools:
   default_units: "mm"
@@ -134,10 +149,10 @@ measurement_tools:
   auto_save_measurements: true
   
   colors:
-    distance: "#FFFF00"      # Amarillo
-    angle: "#00FF00"         # Verde
+    distance: "#FFFF00"      # Yellow
+    angle: "#00FF00"         # Green
     roi: "#FF00FF"           # Magenta
-    volume: "#00FFFF"        # Cian
+    volume: "#00FFFF"        # Cyan
     
   distance_tool:
     show_intermediate_points: true
@@ -151,9 +166,9 @@ measurement_tools:
     enable_freehand: true
     simplify_contours: true
     min_area_mm2: 1.0
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE SEGMENTACIÓN
+# SEGMENTATION CONFIGURATION
 # =============================================================================
 segmentation:
   default_opacity: 0.4
@@ -165,24 +180,24 @@ segmentation:
   auto_validate: true
   
   region_colors:
-    prostate_whole: "#CC9966"           # Marrón claro
-    prostate_peripheral_zone: "#66CC66" # Verde
-    prostate_transition_zone: "#6666CC" # Azul
-    prostate_central_zone: "#CC6666"    # Rojo claro
-    suspicious_lesion: "#FFCC00"        # Amarillo
-    confirmed_cancer: "#FF3333"         # Rojo
-    benign_hyperplasia: "#99CC99"       # Verde claro
+    prostate_whole: "#CC9966"           # Light brown
+    prostate_peripheral_zone: "#66CC66" # Green
+    prostate_transition_zone: "#6666CC" # Blue
+    prostate_central_zone: "#CC6666"    # Light red
+    suspicious_lesion: "#FFCC00"        # Yellow
+    confirmed_cancer: "#FF3333"         # Red
+    benign_hyperplasia: "#99CC99"       # Light green
     urethra: "#CC66CC"                  # Magenta
-    seminal_vesicles: "#CCCC66"         # Amarillo verdoso
+    seminal_vesicles: "#CCCC66"         # Greenish yellow
   
   validation:
     enable_size_validation: true
     min_lesion_size_mm3: 5.0
     max_prostate_size_mm3: 150000.0
     enable_anatomical_constraints: true
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE EXPORTACIÓN
+# EXPORT CONFIGURATION
 # =============================================================================
 export:
   default_format: "nifti"  # nifti, dicom, stl, obj
@@ -208,9 +223,9 @@ export:
     remove_study_info: false
     remove_physician_info: true
     hash_ids: true
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE RED (PARA INTEGRACIONES FUTURAS)
+# NETWORK CONFIGURATION (FOR FUTURE INTEGRATIONS)
 # =============================================================================
 network:
   enable_dicom_server: false
@@ -226,9 +241,9 @@ network:
   enable_api_server: false
   api_port: 8081
   api_key_required: true
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE SEGURIDAD Y PRIVACIDAD
+# SECURITY AND PRIVACY CONFIGURATION
 # =============================================================================
 security:
   require_user_authentication: false
@@ -243,9 +258,9 @@ security:
   anonymize_logs: true
   auto_delete_temp_files: true
   temp_file_retention_hours: 24
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE RENDIMIENTO
+# PERFORMANCE CONFIGURATION
 # =============================================================================
 performance:
   max_concurrent_operations: 4
@@ -271,9 +286,9 @@ performance:
     use_level_of_detail: true
     adaptive_sampling: true
     frustum_culling: true
-
+ 
 # =============================================================================
-# CONFIGURACIÓN ESPECÍFICA DE ANÁLISIS PROSTÁTICO
+# SPECIFIC PROSTATE ANALYSIS CONFIGURATION
 # =============================================================================
 prostate_analysis:
   default_protocols:
@@ -330,9 +345,9 @@ prostate_analysis:
     include_screenshots: true
     template_format: "structured"
     language: "en"
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE LOGGING
+# LOGGING CONFIGURATION
 # =============================================================================
 logging:
   console_output: true
@@ -361,9 +376,9 @@ logging:
     format: "json"
     separate_file: true
     retention_days: 365
-
+ 
 # =============================================================================
-# CONFIGURACIÓN DE DESARROLLO Y DEBUGGING
+# DEVELOPMENT AND DEBUGGING CONFIGURATION
 # =============================================================================
 development:
   debug_mode: false

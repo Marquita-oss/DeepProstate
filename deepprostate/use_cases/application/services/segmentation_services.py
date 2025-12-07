@@ -23,9 +23,12 @@ from deepprostate.core.domain.repositories.repositories import (
     SegmentationNotFoundError, RepositoryError
 )
 
+from deepprostate.core.domain.services.config_service import ConfigService
+
 class SegmentationEditingService:    
-    def __init__(self, segmentation_repository: SegmentationRepository):
+    def __init__(self, segmentation_repository: SegmentationRepository, config_service: Optional[ConfigService] = None):
         self._segmentation_repository = segmentation_repository
+        self._config_service = config_service or ConfigService()
     
     async def apply_brush_edit(
         self,
@@ -70,7 +73,8 @@ class SegmentationEditingService:
                 "edit_mode": edit_mode,
                 "brush_radius": brush_radius,
                 "edits_applied": len(brush_coordinates)
-            }
+            },
+            confidence_thresholds=self._config_service.get_confidence_thresholds()
         )
         
         await self._segmentation_repository.save_segmentation(new_segmentation)
@@ -114,7 +118,8 @@ class SegmentationEditingService:
                 "merge_strategy": merge_strategy,
                 "merger_id": merger_id,
                 "source_count": len(segmentations)
-            }
+            },
+            confidence_thresholds=self._config_service.get_confidence_thresholds()
         )
         
         await self._segmentation_repository.save_segmentation(merged_segmentation)

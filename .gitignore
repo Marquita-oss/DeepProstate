@@ -67,6 +67,7 @@ medical_data/
 patient_data/
 dicom_data/
 studies/
+data/
 
 # Temporary medical files
 temp/

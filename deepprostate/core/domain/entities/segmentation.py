@@ -10,8 +10,17 @@ class SegmentationType(Enum):
     MANUAL = "manual"
     AUTOMATIC = "automatic"
     AUTOMATIC_AI = "automatic_ai"  # AI-generated segmentation
+    MANUAL_EDIT = "manual_edit"  # AI + Manual correction
     SEMI_AUTOMATIC = "semi_automatic"
     IMPORTED = "imported" 
+
+
+class SegmentationCreator:
+    AI_MODEL = "ai_model"
+    SYSTEM_UNION = "system_union"
+    SYSTEM_INTERSECTION = "system_intersection"
+    SYSTEM_MORPHOLOGY = "system_morphology"
+    SYSTEM_MERGE = "system_merge" # Merged segmentation
 
 
 class AnatomicalRegion(Enum):
@@ -76,8 +85,8 @@ class IntensityStatistics:
     median_intensity: float
     percentile_25: float
     percentile_75: float
-    entropy: float              # Entropía of Shannon
-    uniformity: float           # Uniformidad of intensidades
+    entropy: float              # Shannon entropy
+    uniformity: float           # Intensity uniformity
     
     def get_intensity_range(self) -> float:
         return self.max_intensity - self.min_intensity
@@ -93,7 +102,8 @@ class MedicalSegmentation:
         creator_id: str,
         confidence_score: Optional[float] = None,
         parent_image_uid: Optional[str] = None,
-        description: Optional[str] = None
+        description: Optional[str] = None,
+        confidence_thresholds: Optional[Dict[str, float]] = None
     ):
         self._validate_mask_data(mask_data)
         self._validate_confidence_score(confidence_score)
@@ -107,6 +117,14 @@ class MedicalSegmentation:
         self._confidence_score = confidence_score
         self._parent_image_uid = parent_image_uid
         self._description = description or f"{anatomical_region.value} segmentation"
+        
+        # Default thresholds if not provided
+        self._confidence_thresholds = confidence_thresholds or {
+            "very_low": 0.3,
+            "low": 0.5,
+            "moderate": 0.7,
+            "high": 0.9
+        }
         
         self._is_locked = False
         self._modification_history: List[Dict] = []
@@ -140,13 +158,13 @@ class MedicalSegmentation:
         if self._confidence_score is None:
             return None
         
-        if self._confidence_score < 0.3:
+        if self._confidence_score < self._confidence_thresholds["very_low"]:
             return ConfidenceLevel.VERY_LOW
-        elif self._confidence_score < 0.5:
+        elif self._confidence_score < self._confidence_thresholds["low"]:
             return ConfidenceLevel.LOW
-        elif self._confidence_score < 0.7:
+        elif self._confidence_score < self._confidence_thresholds["moderate"]:
             return ConfidenceLevel.MODERATE
-        elif self._confidence_score < 0.9:
+        elif self._confidence_score < self._confidence_thresholds["high"]:
             return ConfidenceLevel.HIGH
         else:
             return ConfidenceLevel.VERY_HIGH
@@ -233,7 +251,7 @@ class MedicalSegmentation:
     
     def calculate_intensity_statistics(self, image_data: np.ndarray) -> IntensityStatistics:
         if image_data.shape != self._mask_data.shape:
-            raise ValueError("Las dimensiones of image y máscara debin coincidir")
+            raise ValueError("Image and mask dimensions must match")
         
         if self.is_empty:
             return IntensityStatistics(
@@ -271,7 +289,7 @@ class MedicalSegmentation:
     
     def union_with(self, other: 'MedicalSegmentation') -> 'MedicalSegmentation':
         if self._mask_data.shape != other._mask_data.shape:
-            raise ValueError("Las segmentaciones debin tener las mismas dimensiones")
+            raise ValueError("Segmentations must have the same dimensions")
         
         union_mask = np.logical_or(self._mask_data, other._mask_data)
         
@@ -280,14 +298,15 @@ class MedicalSegmentation:
             anatomical_region=self._anatomical_region,
             segmentation_type=SegmentationType.MANUAL,
             creation_date=datetime.now(),
-            creator_id="system_union",
+            creator_id=SegmentationCreator.SYSTEM_UNION,
             parent_image_uid=self._parent_image_uid,
-            description=f"Union of {self._description} and {other._description}"
+            description=f"Union of {self._description} and {other._description}",
+            confidence_thresholds=self._confidence_thresholds
         )
     
     def intersection_with(self, other: 'MedicalSegmentation') -> 'MedicalSegmentation':
         if self._mask_data.shape != other._mask_data.shape:
-            raise ValueError("Las segmentaciones debin tener las mismas dimensiones")
+            raise ValueError("Segmentations must have the same dimensions")
         
         intersection_mask = np.logical_and(self._mask_data, other._mask_data)
         
@@ -296,9 +315,10 @@ class MedicalSegmentation:
             anatomical_region=self._anatomical_region,
             segmentation_type=SegmentationType.MANUAL,
             creation_date=datetime.now(),
-            creator_id="system_intersection",
+            creator_id=SegmentationCreator.SYSTEM_INTERSECTION,
             parent_image_uid=self._parent_image_uid,
-            description=f"Intersection of {self._description} and {other._description}"
+            description=f"Intersection of {self._description} and {other._description}",
+            confidence_thresholds=self._confidence_thresholds
         )
     
     def apply_morphological_operation(self, operation: str, iterations: int = 1) -> 'MedicalSegmentation':
@@ -313,16 +333,17 @@ class MedicalSegmentation:
         elif operation == 'close':
             processed_mask = ndimage.binary_closing(self._mask_data, iterations=iterations)
         else:
-            raise ValueError(f"Operación morfológica '{operation}' no reconocida")
+            raise ValueError(f"Unrecognized morphological operation '{operation}'")
         
         return MedicalSegmentation(
             mask_data=processed_mask,
             anatomical_region=self._anatomical_region,
             segmentation_type=SegmentationType.MANUAL,
             creation_date=datetime.now(),
-            creator_id="system_morphology",
+            creator_id=SegmentationCreator.SYSTEM_MORPHOLOGY,
             parent_image_uid=self._parent_image_uid,
-            description=f"{operation.capitalize()} of {self._description}"
+            description=f"{operation.capitalize()} of {self._description}",
+            confidence_thresholds=self._confidence_thresholds
         )
     
     def lock(self) -> None:
@@ -333,18 +354,18 @@ class MedicalSegmentation:
     
     def _validate_mask_data(self, mask_data: np.ndarray) -> None:
         if not isinstance(mask_data, np.ndarray):
-            raise TypeError("La máscara debe ser un numpy array")
+            raise TypeError("Mask must be a numpy array")
         
         if mask_data.size == 0:
-            raise ValueError("La máscara no pueof estar vacía")
+            raise ValueError("Mask cannot be empty")
         
         if not (2 <= len(mask_data.shape) <= 3):
-            raise ValueError("La máscara debe ser 2D o 3D")
+            raise ValueError("Mask must be 2D or 3D")
     
     def _validate_confidence_score(self, confidence_score: Optional[float]) -> None:
         if confidence_score is not None:
             if not (0.0 <= confidence_score <= 1.0):
-                raise ValueError("El score of confianza debe estar entre 0.0 y 1.0")
+                raise ValueError("Confidence score must be between 0.0 and 1.0")
     
     def _calculate_max_diameter(self, spacing: 'ImageSpacing') -> float:
         if self.is_empty:
@@ -410,11 +431,11 @@ class MedicalSegmentation:
             return 0.0
         
         if len(self._mask_data.shape) == 3:
-            # Esfericidad 3D: π^(1/3) * (6V)^(2/3) / A
+            # 3D Sphericity: π^(1/3) * (6V)^(2/3) / A
             sphere_surface_area = np.pi**(1.0/3.0) * (6.0 * volume)**(2.0/3.0)
             return sphere_surface_area / surface_area
         else:
-            # Circularidad 2D: 4πA / P²
+            # 2D Circularity: 4πA / P²
             return (4.0 * np.pi * volume) / (surface_area ** 2)
     
     def _calculate_compactness(self, volume: float, surface_area: float) -> float:
@@ -422,10 +443,10 @@ class MedicalSegmentation:
             return 0.0
         
         if len(self._mask_data.shape) == 3:
-            # Compacidad 3D: V / (A^(3/2))
+            # 3D Compactness: V / (A^(3/2))
             return volume / (surface_area ** 1.5)
         else:
-            # Compacidad 2D: A / P²
+            # 2D Compactness: A / P²
             return volume / (surface_area ** 2)
     
     def _calculate_entropy(self, values: np.ndarray) -> float:
@@ -438,7 +459,7 @@ class MedicalSegmentation:
         if len(hist) == 0:
             return 0.0
         
-        # Calcular entropía: -Σ(p * log2(p))
+        # Calculate entropy: -Σ(p * log2(p))
         return -np.sum(hist * np.log2(hist))
     
     def _calculate_uniformity(self, values: np.ndarray) -> float:
@@ -447,5 +468,5 @@ class MedicalSegmentation:
         
         hist, _ = np.histogram(values, bins=256, density=True)
         
-        # Uniformidad: Σ(p²)
+        # Uniformity: Σ(p²)
         return np.sum(hist ** 2)

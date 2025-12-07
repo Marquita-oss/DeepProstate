@@ -1,0 +1,34 @@
+{
+    "t2w_patterns": [
+        "[_\\s]T2W?\\b",
+        "\\bT2W?\\b",
+        "T2[_\\s]?WEIGHTED",
+        "T2[_\\s]?(TSE|HASTE|SPACE|FRFSE)",
+        "\\bAXIAL[_\\s]T2\\b",
+        "\\bSAGITTAL[_\\s]T2\\b"
+    ],
+    "adc_patterns": [
+        "[_\\s]ADC\\b",
+        "\\bADC\\b",
+        "APPARENT[_\\s]DIFFUSION",
+        "DWI[_\\s]?ADC",
+        "ADC[_\\s]MAP"
+    ],
+    "hbv_patterns": [
+        "[_\\s]HBV\\b",
+        "\\bHBV\\b",
+        "HIGH[_\\s]B[_\\s]?VALUE",
+        "(?:^|[_\\s])B[_\\s]?(\\d{3,4})\\b",
+        "DWI[_\\s]?HIGH"
+    ],
+    "exclusion_patterns": [
+        "\\bLOCALIZER\\b",
+        "\\bSCOUT\\b",
+        "\\bCALIBRATION\\b",
+        "\\bPHASE\\b",
+        "\\bSURVEY\\b",
+        "\\bCOLOR\\b",
+        "\\bFUSION\\b"
+    ],
+    "hbv_b_value_threshold": 800
+}

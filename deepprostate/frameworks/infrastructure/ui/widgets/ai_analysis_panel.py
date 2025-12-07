@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import (
     QMessageBox, QTextEdit, QSplitter, QScrollArea, QSlider, QFrame,
     QSizePolicy
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QThread, QTimer
+from PyQt6.QtCore import Qt, pyqtSignal, QThread, QTimer, QSettings
 from PyQt6.QtGui import QFont, QColor, QPixmap
 
 from deepprostate.core.domain.entities.ai_analysis import (
@@ -37,9 +37,11 @@ from deepprostate.core.domain.services.dynamic_model_config_service import Dynam
 
 # Specialized services
 from deepprostate.core.domain.services.sequence_detection_service import SequenceDetectionService
-from deepprostate.adapters.image_conversion.nifti_converter import NIfTIConverter
-from deepprostate.adapters.image_conversion.temp_file_manager import TempFileManager
 from deepprostate.core.domain.services.analysis_validation_service import AnalysisValidationService
+
+from deepprostate.frameworks.infrastructure.ui.widgets.components.analysis_type_selector import AnalysisTypeSelector
+from deepprostate.frameworks.infrastructure.ui.widgets.components.sequence_input_list import SequenceInputList
+from deepprostate.frameworks.infrastructure.ui.widgets.components.result_visualizer import ResultVisualizer
 
 
 class AIAnalysisWorkerThread(QThread):
@@ -49,10 +51,21 @@ class AIAnalysisWorkerThread(QThread):
     analysis_failed = pyqtSignal(str)        # Error message
     progress_update = pyqtSignal(str)        # Status message
     
-    def __init__(self, orchestrator: AIAnalysisOrchestrator, request: AIAnalysisRequest):
+    def __init__(self, orchestrator: AIAnalysisOrchestrator, 
+                 analysis_type: AIAnalysisType,
+                 primary_image: MedicalImage,
+                 additional_sequences: Dict[str, MedicalImage],
+                 confidence_threshold: float = 0.75,
+                 apply_refinement: bool = True,
+                 save_intermediate_files: bool = False):
         super().__init__()
         self.orchestrator = orchestrator
-        self.request = request
+        self.analysis_type = analysis_type
+        self.primary_image = primary_image
+        self.additional_sequences = additional_sequences
+        self.confidence_threshold = confidence_threshold
+        self.apply_refinement = apply_refinement
+        self.save_intermediate_files = save_intermediate_files
         
     def run(self):
         """Execute AI analysis in background thread."""
@@ -63,7 +76,14 @@ class AIAnalysisWorkerThread(QThread):
             
             try:
                 result = loop.run_until_complete(
-                    self.orchestrator.run_ai_analysis(self.request)
+                    self.orchestrator.prepare_and_run_analysis(
+                        analysis_type=self.analysis_type,
+                        primary_image=self.primary_image,
+                        additional_sequences=self.additional_sequences,
+                        confidence_threshold=self.confidence_threshold,
+                        apply_refinement=self.apply_refinement,
+                        save_intermediate_files=self.save_intermediate_files
+                    )
                 )
                 self.analysis_completed.emit(result)
             finally:
@@ -93,44 +113,89 @@ class AIAnalysisPanel(QWidget):
     overlay_opacity_changed = pyqtSignal(float)  # opacity (0.0-1.0)
     analysis_completed = pyqtSignal(object)      # AIAnalysisResult
     
-    def __init__(self, orchestrator: AIAnalysisOrchestrator, dynamic_config_service: Optional[DynamicModelConfigService] = None, parent=None):
+    def __init__(self, orchestrator: AIAnalysisOrchestrator, 
+                 dynamic_config_service: Optional[DynamicModelConfigService] = None, 
+                 sequence_detection_service: Optional[SequenceDetectionService] = None,
+                 parent=None):
         super().__init__(parent)
         self._orchestrator = orchestrator
         self._dynamic_config = dynamic_config_service
         self._logger = logging.getLogger(__name__)
 
         self._patient_browser_service = PatientBrowserIntegrationService()
-        # Persistence service removed - no UI to display history
-        # self._persistence_service = AIAnalysisPersistenceService()
         self._export_service = AIAnalysisExportService()
 
         # Specialized services
-        self._sequence_detector = SequenceDetectionService()
-        self._temp_file_manager = TempFileManager()
-        self._nifti_converter = NIfTIConverter(temp_file_manager=self._temp_file_manager)
+        self._sequence_detector = sequence_detection_service or SequenceDetectionService()
         self._validation_service = AnalysisValidationService(
             sequence_detection_service=self._sequence_detector
         )
 
         # State management
         self._current_analysis_result: Optional[AIAnalysisResult] = None
-        self._selected_sequences: Dict[str, Path] = {}
         self._worker_thread: Optional[AIAnalysisWorkerThread] = None
-        self._current_medical_image = None  # Currently loaded medical image from Patient Studies
-        self._current_image_file_path = None  # File path of the currently loaded image
-        self._patient_browser = None  # Reference to Patient Browser for accessing loaded cases
-        self._case_selected_from_input_sequences = False  # Track if case was explicitly selected from Input Sequences
-        self._temp_files_created = []  # List of temporary files created for cleanup
-        self._temp_dir = Path("temp")  # Temporary directory for .nii.gz files
-
+        self._current_medical_image = None
+        self._current_image_file_path = None
+        self._patient_browser = None
+        self._case_selected_from_input_sequences = False
+        self._analysis_buttons = {}
+        self._selected_sequences: Dict[str, Path] = {}
         self._models_available = False
-
+        
+        # Components
+        self._type_selector = AnalysisTypeSelector()
+        self._type_selector.setEnabled(False)  # Disabled until models loaded
+        self._sequence_list = SequenceInputList()
+        self._result_visualizer = ResultVisualizer(self._export_service)
+        
         self._setup_ui()
         self._setup_connections()
-
+        
+        # Check model availability
         if self._dynamic_config:
             self._dynamic_config.add_config_listener(self._on_model_config_changed)
-            self._check_initial_model_availability()
+        
+        # Try to load saved model path
+        self._load_saved_model_path()
+        
+    def _load_saved_model_path(self):
+        """Load the previously saved AI model path from settings."""
+        try:
+            settings = QSettings("DeepProstate", "AIAnalysis")
+            saved_path = settings.value("model_base_path")
+            
+            if saved_path:
+                path = Path(saved_path)
+                if path.exists() and path.is_dir():
+                    self._logger.info(f"Found saved model path: {path}")
+                    
+                    # Configure environment
+                    self._configure_nnunet_environment(path)
+                    
+                    # Initialize dynamic config if needed
+                    if not self._dynamic_config:
+                        self._dynamic_config = DynamicModelConfigService()
+                        self._dynamic_config.add_config_listener(self._on_model_config_changed)
+                    
+                    # Set path
+                    success = self._dynamic_config.set_base_model_path(path)
+                    
+                    if success:
+                        self._switch_to_analysis_mode()
+                        self._logger.info("Automatically loaded saved AI models")
+        except Exception as e:
+            self._logger.error(f"Failed to load saved model path: {e}")
+
+    # ... (methods)
+
+    def _create_analysis_type_content(self) -> QWidget:
+        """Create clean analysis type selection content using extracted component."""
+        return self._type_selector
+    
+    def _create_sequences_content(self) -> QWidget:
+        """Create sequence input management content using extracted component."""
+        return self._sequence_list
+
 
 
     def set_patient_browser_reference(self, patient_browser):
@@ -258,121 +323,16 @@ class AIAnalysisPanel(QWidget):
         return section_widget
     
     def _create_analysis_type_content(self) -> QWidget:
-        """Create clean analysis type selection content."""
-        widget = QWidget()
-        layout = QVBoxLayout()
-        layout.setSpacing(8)
-        
-        self._analysis_buttons = {}
-        
-        analysis_types = [
-            {
-                'type': AIAnalysisType.PROSTATE_GLAND,
-                'name': 'Prostate Gland',
-                'description': 'Complete prostate segmentation',
-                'accuracy': 'DICE: 95%',
-                'sequences': ['T2W']
-            },
-            {
-                'type': AIAnalysisType.ZONES_TZ_PZ, 
-                'name': 'Prostate Zones',
-                'description': 'Transition & Peripheral zones',
-                'accuracy': 'DICE: 80%',
-                'sequences': ['T2W']
-            },
-            {
-                'type': AIAnalysisType.CSPCA_DETECTION,
-                'name': 'csPCa Detection', 
-                'description': 'Clinically significant PCa detection',
-                'accuracy': 'DICE: 75%',
-                'sequences': ['T2W', 'ADC', 'HBV']
-            }
-        ]
-        
-        from PyQt6.QtWidgets import QButtonGroup
-        self._analysis_button_group = QButtonGroup()
-        
-        for analysis in analysis_types:
-            option_widget = self._create_analysis_option(analysis)
-            layout.addWidget(option_widget)
-            
-        # No default selection - user must choose
-        
-        widget.setLayout(layout)
-        return widget
-    
-    def _create_analysis_option(self, analysis_data: dict) -> QWidget:
-        """Create a single analysis option with professional styling."""
-        option_widget = QWidget()
-        option_layout = QHBoxLayout()
-        option_layout.setContentsMargins(4, 4, 4, 4)
-        
-        # Radio button
-        radio_button = QRadioButton()
-        radio_button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self._analysis_buttons[analysis_data['type']] = radio_button
-        
-        self._analysis_button_group.addButton(radio_button)
-        
-        content_widget = QWidget()
-        content_layout = QVBoxLayout()
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(2)
-        
-        # Title
-        title_label = QLabel(analysis_data['name'])
-        title_label.setFont(QFont("", 11, QFont.Weight.DemiBold))
-        
-        # Description and accuracy in one line
-        desc_accuracy = f"{analysis_data['description']} • {analysis_data['accuracy']}"
-        desc_label = QLabel(desc_accuracy)
-        desc_label.setFont(QFont("", 9))
-        desc_label.setStyleSheet("color: #666666;")
-        
-        # Sequences required
-        sequences_text = "Requires: " + " + ".join(analysis_data['sequences'])
-        seq_label = QLabel(sequences_text)
-        seq_label.setFont(QFont("", 8))
-        seq_label.setStyleSheet("color: #888888; font-style: italic;")
-        
-        content_layout.addWidget(title_label)
-        content_layout.addWidget(desc_label)
-        content_layout.addWidget(seq_label)
-        content_widget.setLayout(content_layout)
-        
-        option_layout.addWidget(radio_button)
-        option_layout.addWidget(content_widget, 1)
-        option_widget.setLayout(option_layout)
-        
-        # Make entire option clickable
-        def select_option():
-            radio_button.setChecked(True)
-        content_widget.mousePressEvent = lambda e: select_option()
-        
-        return option_widget
-    
+        """Return the analysis type selector component."""
+        return self._type_selector
+
     def _create_sequences_content(self) -> QWidget:
-        """Create clean input sequences content."""
-        widget = QWidget()
-        layout = QVBoxLayout()
-        layout.setSpacing(6)
-        
-        # Sequences will be populated based on selected analysis type
-        self._sequence_widgets = {}
-        
-        info_label = QLabel("Select input sequences for AI analysis:")
-        info_label.setFont(QFont("", 9))
-        info_label.setStyleSheet("color: #555; margin-bottom: 6px;")
-        layout.addWidget(info_label)
-        
-        # Placeholder that will be updated based on analysis type
-        self._sequences_container = QWidget()
-        self._sequences_layout = QVBoxLayout()
-        self._sequences_container.setLayout(self._sequences_layout)
-        layout.addWidget(self._sequences_container)
-        
-        widget.setLayout(layout)
-        return widget
+        """Return the sequence input list component."""
+        return self._sequence_list
+    
+    # _create_analysis_option removed (replaced by AnalysisTypeSelector)
+    
+    # _create_sequences_content removed (replaced by SequenceInputList)
         
     #   - Confidence threshold slider (move from hardcoded 0.75)
     #   - Post-processing presets (Conservative/Aggressive/Minimal)
@@ -716,340 +676,151 @@ class AIAnalysisPanel(QWidget):
         return config_widget
     
     def _create_results_section(self) -> QWidget:
-        """Create the results display and overlay controls."""
-        results_widget = QWidget()
-        layout = QVBoxLayout()
-        
-        results_group = QGroupBox("Analysis Results")
-        results_layout = QVBoxLayout()
-        
-        self._summary_text = QTextEdit()
-        self._summary_text.setReadOnly(True)
-        self._summary_text.setMinimumHeight(100)
-        self._summary_text.setMaximumHeight(150)  # Slightly larger for better readability
-        self._summary_text.setPlainText("No analysis performed yet.")
-        self._summary_text.setStyleSheet("""
-            QTextEdit {
-                background-color: #f5f5f5;
-                border: 1px solid #ddd;
-                border-radius: 4px;
-                padding: 8px;
-                font-size: 10pt;
-            }
-        """)
-        results_layout.addWidget(self._summary_text)
-
-        self._results_tree = QTreeWidget()
-        self._results_tree.setHeaderLabels(["Structure", "Confidence", "Volume (mm³)", "Visible"])
-        self._results_tree.setAlternatingRowColors(True)
-        self._results_tree.setMinimumHeight(150)
-        # No maximum height - allows natural expansion with scroll
-        self._results_tree.setStyleSheet("""
-            QTreeWidget {
-                border: 1px solid #ddd;
-                border-radius: 4px;
-            }
-            QTreeWidget::item {
-                padding: 4px;
-            }
-        """)
-        self._results_tree.itemChanged.connect(self._on_overlay_visibility_changed)
-        results_layout.addWidget(self._results_tree, 1)  # Stretch factor for flexibility
-        
-        results_group.setLayout(results_layout)
-        layout.addWidget(results_group)
-        
-        # Overlay Controls
-        overlay_group = QGroupBox("Overlay Controls")
-        overlay_layout = QVBoxLayout()
-        
-        # Global overlay controls
-        global_controls_layout = QHBoxLayout()
-        
-        self._show_all_btn = QPushButton("Show All")
-        self._show_all_btn.clicked.connect(lambda: self._toggle_all_overlays(True))
-        self._show_all_btn.setEnabled(False)
-        global_controls_layout.addWidget(self._show_all_btn)
-        
-        self._hide_all_btn = QPushButton("Hide All")
-        self._hide_all_btn.clicked.connect(lambda: self._toggle_all_overlays(False))
-        self._hide_all_btn.setEnabled(False)
-        global_controls_layout.addWidget(self._hide_all_btn)
-        
-        global_controls_layout.addStretch()
-
-        opacity_label = QLabel("Opacity:")
-        global_controls_layout.addWidget(opacity_label)
-
-        self._opacity_slider = QSlider(Qt.Orientation.Horizontal)
-        self._opacity_slider.setRange(0, 100)
-        self._opacity_slider.setValue(70)  # Default 70%
-        self._opacity_slider.setMinimumWidth(120)
-        self._opacity_slider.setEnabled(False)  # Enabled after analysis completes
-        self._opacity_slider.valueChanged.connect(self._on_opacity_changed)
-        global_controls_layout.addWidget(self._opacity_slider)
-
-        self._opacity_value_label = QLabel("70%")
-        self._opacity_value_label.setMinimumWidth(40)
-        self._opacity_value_label.setStyleSheet("color: #666; font-weight: bold;")
-        global_controls_layout.addWidget(self._opacity_value_label)
-        
-        overlay_layout.addLayout(global_controls_layout)
-        
-        overlay_group.setLayout(overlay_layout)
-        layout.addWidget(overlay_group)
-        
-        save_group = QGroupBox("Save Analysis Results")
-        save_layout = QHBoxLayout()
-        
-        save_layout.addWidget(QLabel("Format:"))
-        
-        self._save_format_combo = QComboBox()
-        self._save_format_combo.addItems([
-            ".nii.gz (NIfTI Compressed)", 
-            ".dcm (DICOM Segmentation)", 
-            ".stl (3D Surface Mesh)",
-            ".mha (MetaImage)"
-        ])
-        save_layout.addWidget(self._save_format_combo)
-        
-        self._save_masks_btn = QPushButton("Save Masks...")
-        self._save_masks_btn.clicked.connect(self._save_masks)
-        self._save_masks_btn.setEnabled(False)
-        save_layout.addWidget(self._save_masks_btn)
-        
-        save_layout.addStretch()
-        save_group.setLayout(save_layout)
-        layout.addWidget(save_group)
-        
-        results_widget.setLayout(layout)
-        return results_widget
+        """Create the results display and overlay controls (delegated)."""
+        return self._result_visualizer.widget
     
-    def _setup_connections(self):
-        """Set up signal connections for new clean navigation."""
-        for analysis_type, radio_button in self._analysis_buttons.items():
-            radio_button.toggled.connect(
-                lambda checked, at=analysis_type: self._on_analysis_type_changed(at, checked)
-            )
-        
-        self._load_models_button.clicked.connect(self._on_load_models_clicked)
-
-        self._run_button.clicked.connect(self._on_run_analysis_clicked)
-
-        self._update_analysis_status()
-        
-        self._progress_timer = QTimer()
-        self._progress_timer.timeout.connect(self._update_progress_animation)
-    
-    def _on_analysis_type_changed(self, analysis_type: AIAnalysisType, checked: bool):
-        """Handle analysis type selection change."""
-        if not checked:
-            return
-
-        # Preserve case selection if user already has a valid case selected
-        # Only reset if no case is currently selected
+    def _run_analysis(self):
+        """Execute the analysis with selected options."""
         if not self._current_medical_image:
-            self._case_selected_from_input_sequences = False
-
-        self._update_sequence_requirements(analysis_type)
-
-        self._update_analysis_status()
-        
-    def _update_sequence_requirements(self, analysis_type: AIAnalysisType):
-        """Update the sequences section to show all loaded cases."""
-        for i in reversed(range(self._sequences_layout.count())):
-            child = self._sequences_layout.itemAt(i).widget()
-            if child:
-                child.setParent(None)
-        
-        # Store analysis type for later use
-        self._selected_analysis_type = analysis_type
-        
-        self._display_loaded_cases()
-        
-        if analysis_type == AIAnalysisType.CSPCA_DETECTION:
-            self._add_multi_sequence_requirements()
-    
-    def _create_sequence_input(self, requirement: AISequenceRequirement) -> QWidget:
-        """Create a sequence input widget."""
-        widget = QWidget()
-        layout = QHBoxLayout()
-        layout.setContentsMargins(0, 0, 0, 0)
-        
-        # Sequence label
-        label = QLabel(f"{requirement.sequence_name}:")
-        label.setFont(QFont("", 9, QFont.Weight.DemiBold))
-        label.setMinimumWidth(60)
-        
-        # File path display
-        path_label = QLabel("No file selected")
-        path_label.setFont(QFont("", 8))
-        path_label.setStyleSheet("color: #666; padding: 6px; border: 1px solid #ddd; border-radius: 4px; background: #fafafa;")
-        
-        # Browse button
-        browse_button = QPushButton("Browse...")
-        browse_button.setFont(QFont("", 8))
-        browse_button.setMaximumWidth(80)
-        
-        # Store references for later access
-        if not hasattr(self, '_sequence_inputs'):
-            self._sequence_inputs = {}
-        self._sequence_inputs[requirement.sequence_name] = {
-            'path_label': path_label,
-            'requirement': requirement,
-            'selected_path': None
-        }
-        
-        browse_button.clicked.connect(
-            lambda: self._browse_sequence_file(requirement.sequence_name)
-        )
-        
-        layout.addWidget(label)
-        layout.addWidget(path_label, 1)
-        layout.addWidget(browse_button)
-        widget.setLayout(layout)
-        
-        return widget
-    
-    def _browse_sequence_file(self, sequence_name: str):
-        """Browse for a sequence file."""
-        file_dialog = QFileDialog()
-        file_dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
-        file_dialog.setNameFilter("Medical Images (*.dcm *.nii *.nii.gz *.mha *.nrrd)")
-        
-        if file_dialog.exec():
-            selected_files = file_dialog.selectedFiles()
-            if selected_files:
-                file_path = Path(selected_files[0])
-                
-                if sequence_name in self._sequence_inputs:
-                    self._sequence_inputs[sequence_name]['path_label'].setText(file_path.name)
-                    self._sequence_inputs[sequence_name]['selected_path'] = file_path
-                    
-                    self._sequence_inputs[sequence_name]['path_label'].setStyleSheet(
-                        "color: #2e7d32; padding: 4px; border: 1px solid #4caf50; border-radius: 3px; background-color: #e8f5e8;"
-                    )
-                
-                # Note: Do not update analysis status here - only from Input Sequences radio buttons
-    
-    def _update_analysis_status(self):
-        """Update the analysis status based on current selections."""
-        # PRIMERA VERIFICACIÓN: Comprobar disponibilidad of modelos AI
-        if not self._check_model_availability():
-            self._status_label.setText("AI models not loaded - Please load models first")
-            self._status_label.setStyleSheet("color: #d32f2f; padding: 4px; font-weight: 500;")
-            self._run_button.setEnabled(False)
-            self._set_models_not_loaded_button_style()
             return
 
-        selected_type = self._get_selected_analysis_type()
+        selected_type = self._type_selector.get_selected_type()
         if not selected_type:
-            self._status_label.setText("Please select an analysis type")
-            self._status_label.setStyleSheet("color: #666; padding: 4px;")
-            self._run_button.setEnabled(False)
-            self._run_button.setStyleSheet("""
-                QPushButton {
-                    background-color: #e0e0e0;
-                    color: #666;
-                    border: 1px solid #ccc;
-                    border-radius: 6px;
-                    padding: 8px 16px;
-                }
-                QPushButton:hover {
-                    background-color: #d0d0d0;
-                }
-            """)
             return
-        
-        if self._current_medical_image and self._case_selected_from_input_sequences:
-            if hasattr(self, '_selected_analysis_type') and self._selected_analysis_type == AIAnalysisType.CSPCA_DETECTION:
-                missing_sequences = self._get_missing_multi_sequences()
-                if missing_sequences:
-                    self._status_label.setText(f"Missing sequences: {', '.join(missing_sequences)}")
-                    self._status_label.setStyleSheet("color: #f57c00; padding: 4px;")
-                    self._run_button.setEnabled(False)
-                    self._set_warning_button_style()
-                    return
-            
-            self._status_label.setText("Ready for analysis")
-            self._status_label.setStyleSheet("color: #2e7d32; font-weight: 500; padding: 4px;")
-            self._run_button.setEnabled(True)
-            self._run_button.setStyleSheet("""
-                QPushButton {
-                    background-color: #4caf50;
-                    color: white;
-                    border: 1px solid #45a049;
-                    border-radius: 6px;
-                    padding: 8px 16px;
-                    font-weight: bold;
-                }
-                QPushButton:hover {
-                    background-color: #45a049;
-                    border-color: #3e8e41;
-                }
-                QPushButton:pressed {
-                    background-color: #3e8e41;
-                }
-            """)
-            return
-        
-        # No case selected
-        self._status_label.setText("Select a case from the list above")
-        self._status_label.setStyleSheet("color: #666; padding: 4px;")
-        self._run_button.setEnabled(False)
-        self._run_button.setStyleSheet("""
-            QPushButton {
-                background-color: #e0e0e0;
-                color: #666;
-                border: 1px solid #ccc;
-                border-radius: 6px;
-                padding: 8px 16px;
-            }
-            QPushButton:hover {
-                background-color: #d0d0d0;
-            }
-        """)
-    
-    def _get_missing_multi_sequences(self):
-        """
-        Get list of missing sequences for multi-sequence analysis (REFACTORED - delegated to service).
 
-        This method now delegates to AnalysisValidationService for intelligent detection
-        of missing sequences based on the current analysis type.
-        """
-        if not self._current_medical_image:
-            return ["ADC", "HBV"]
-
-        selected_type = getattr(self, '_selected_analysis_type', None)
-        if not selected_type:
-            return ["ADC", "HBV"]
-
-        # Detect related sequences
-        detected_sequences = self._detect_related_sequences(self._current_medical_image)
-
-        # Delegate to AnalysisValidationService
-        missing = self._validation_service.get_missing_sequences(
+        # Prepare request
+        request = AIAnalysisRequest(
             analysis_type=selected_type,
-            current_image=self._current_medical_image,
-            available_sequences=detected_sequences
+            primary_image=self._current_medical_image,
+            sequences=self._selected_sequences
         )
 
-        return missing
-    
+        # Update UI state
+        self._run_button.setEnabled(False)
+        self._status_label.setText("Running analysis...")
+        self._progress_bar.setVisible(True)
+        self._progress_bar.setRange(0, 0)  # Indeterminate
+
+        # Run in worker thread
+        self._worker_thread = AIAnalysisWorkerThread(self._orchestrator, request)
+        self._worker_thread.analysis_finished.connect(self._on_analysis_finished)
+        self._worker_thread.analysis_error.connect(self._on_analysis_error)
+        self._worker_thread.start()
+
+    def _setup_connections(self):
+        """Connect signals and slots."""
+        # Analysis Type Selection
+        self._type_selector.analysis_type_changed.connect(self._on_analysis_type_changed)
+        
+        # Sequence Input
+        self._sequence_list.sequence_selected.connect(self._on_sequence_selected)
+        self._sequence_list.sequence_cleared.connect(self._on_sequence_cleared)
+        
+        # Controls
+        self._load_models_button.clicked.connect(self._on_load_models_clicked)
+        self._run_button.clicked.connect(self._run_analysis)
+        
+        # Result Visualizer
+        self._result_visualizer.overlay_visibility_changed.connect(self.overlay_visibility_changed.emit)
+        self._result_visualizer.overlay_opacity_changed.connect(self.overlay_opacity_changed.emit)
+
+    def _on_analysis_type_changed(self, analysis_type: AIAnalysisType):
+        """Handle analysis type change."""
+        self._update_required_sequences(analysis_type)
+        self._update_run_button_state()
+        
+    def _update_required_sequences(self, analysis_type: AIAnalysisType):
+        """Update the sequence input list based on selected analysis type."""
+        requirements = AISequenceRequirement.get_requirements_for_analysis(analysis_type)
+        self._sequence_list.update_requirements(requirements)
+        
+        # Try to auto-fill from currently loaded patient
+        if self._patient_browser:
+            self._auto_fill_sequences(requirements)
+
+    def _auto_fill_sequences(self, requirements: List[AISequenceRequirement]):
+        """Attempt to auto-fill sequences from loaded patient data."""
+        if not self._patient_browser:
+            return
+
+        # Get loaded images via service
+        loaded_images = self._patient_browser_service.get_loaded_cases()
+        if not loaded_images:
+            return
+
+        # Simple matching logic (can be enhanced with SequenceDetectionService)
+        for req in requirements:
+            # Check if we already have this sequence selected
+            if req.sequence_name in self._selected_sequences:
+                continue
+                
+            # Look for a match in loaded images
+            for image_uid, image in loaded_images.items():
+                # This is a simplified check. Real logic would check series description, etc.
+                # Assuming image.modality or description matches req.sequence_name
+                # For now, we'll just log that we would auto-fill
+                # self._logger.debug(f"Attempting to auto-fill {req.sequence_name}")
+                pass
+
+    def _on_sequence_selected(self, sequence_type: str, file_path: Path):
+        """Handle sequence file selection."""
+        self._selected_sequences[sequence_type] = file_path
+        self._update_run_button_state()
+        
+        # If primary sequence (T2W), load it into viewer if not already
+        if sequence_type == "T2W":
+             self._load_image_into_viewer(file_path)
+
+    def _on_sequence_cleared(self, sequence_type: str):
+        """Handle sequence file clearance."""
+        if sequence_type in self._selected_sequences:
+            del self._selected_sequences[sequence_type]
+        self._update_run_button_state()
+
+    def _update_run_button_state(self):
+        """Enable run button only if all requirements are met."""
+        if not self._models_available:
+            self._run_button.setEnabled(False)
+            self._status_label.setText("AI models not loaded")
+            return
+
+        selected_type = self._type_selector.get_selected_type()
+        if not selected_type:
+            self._run_button.setEnabled(False)
+            self._status_label.setText("Select analysis type")
+            return
+            
+        # Check requirements
+        requirements = AIAnalysisRequest.get_requirements_for_type(selected_type)
+        missing = []
+        for req in requirements:
+            if not req.is_required and req.sequence_name not in self._selected_sequences:
+                missing.append(req.sequence_name)
+        
+        if missing:
+            self._run_button.setEnabled(False)
+            self._status_label.setText(f"Missing: {', '.join(missing)}")
+            self._status_label.setStyleSheet("color: #d32f2f; padding: 4px;")
+        else:
+            self._run_button.setEnabled(True)
+            self._status_label.setText("Ready to analyze")
+            self._status_label.setStyleSheet("color: #4caf50; padding: 4px; font-weight: bold;")
+
+    def _update_analysis_status(self):
+        """Update analysis status display."""
+        self._update_run_button_state()
+
+    # Legacy methods kept for compatibility if needed, or can be removed
     def _detect_related_sequences(self, primary_image):
-        """Detect related sequences using multiple criteria (REFACTORED - delegated to service)."""
+        """Detect related sequences using multiple criteria (Delegated to service)."""
         if not self._patient_browser:
             return {}
 
         loaded_images = self._patient_browser_service.get_loaded_cases()
-
-        # Delegate to SequenceDetectionService
-        detected_sequences = self._sequence_detector.detect_related_sequences(
+        return self._sequence_detector.detect_related_sequences(
             primary_image=primary_image,
             all_loaded_images=loaded_images
         )
-
-        return detected_sequences
     
     
     def _get_selected_analysis_type(self) -> Optional[AIAnalysisType]:
@@ -1158,6 +929,10 @@ class AIAnalysisPanel(QWidget):
                             f"The AI Analysis panel is now ready for use."
                         )
 
+                        # Save path for future use
+                        settings = QSettings("DeepProstate", "AIAnalysis")
+                        settings.setValue("model_base_path", str(selected_path))
+                        
                         # Switch to analysis mode
                         self._switch_to_analysis_mode()
 
@@ -1202,6 +977,14 @@ class AIAnalysisPanel(QWidget):
                 button.setEnabled(True)
 
         self._update_analysis_status()
+        
+        # Enable analysis type selection
+        self._type_selector.setEnabled(True)
+        
+        # Update available types based on config
+        if self._dynamic_config:
+            available_models = self._dynamic_config.get_available_models()
+            self._type_selector.set_enabled_types(available_models)
 
         self._logger.info("Switched to analysis mode")
 
@@ -1220,58 +1003,30 @@ class AIAnalysisPanel(QWidget):
                 self._show_error("No medical image loaded from Patient Studies")
                 return
 
-            # Convert primary image to NIfTI format
-            primary_image_path = self._nifti_converter.convert_to_nifti(
-                medical_image=self._current_medical_image,
-                temp_dir=self._temp_dir
-            )
-
             # Detect and collect related sequences for multi-modal analysis
             additional_sequences = {}
             if selected_type == AIAnalysisType.CSPCA_DETECTION:
                 detected_sequences = self._detect_related_sequences(self._current_medical_image)
-
-                # Convert detected sequences to file paths
+                
+                # Filter for required sequences (ADC, HBV)
                 for seq_name, seq_image in detected_sequences.items():
                     if seq_name.upper() in ["ADC", "HBV"]:
-                        try:
-                            seq_path = self._nifti_converter.convert_to_nifti(
-                                medical_image=seq_image,
-                                temp_dir=self._temp_dir
-                            )
-                            additional_sequences[seq_name] = seq_path
-                            self._logger.info(f"Added {seq_name} sequence for multi-modal analysis")
-                        except Exception as e:
-                            self._logger.warning(f"Could not convert {seq_name} sequence: {e}")
+                        additional_sequences[seq_name] = seq_image
+                        self._logger.info(f"Added {seq_name} sequence for multi-modal analysis")
 
-            # Create analysis request
-            request = AIAnalysisRequest(
+            # Start analysis in background thread (delegating conversion to orchestrator)
+            self._start_background_analysis(
                 analysis_type=selected_type,
-                primary_image_path=primary_image_path,
+                primary_image=self._current_medical_image,
                 additional_sequences=additional_sequences,
                 confidence_threshold=0.75,
                 apply_refinement=getattr(self, '_apply_refinement_cb', None) and self._apply_refinement_cb.isChecked(),
-                save_intermediate_files=getattr(self, '_save_temp_files_cb', None) and self._save_temp_files_cb.isChecked(),
-                requested_by="user_interface"
+                save_intermediate_files=getattr(self, '_save_temp_files_cb', None) and self._save_temp_files_cb.isChecked()
             )
 
-            # Validate request
-            is_valid, errors = request.validate_requirements()
-            if not is_valid:
-                error_msg = "Analysis request validation failed:\n" + "\n".join(errors)
-                QMessageBox.critical(self, "Validation Error", error_msg)
-                self._show_error("Validation failed")
-                return
-
-            # Emit signal for external listeners (optional)
-            self.analysis_requested.emit(request)
-
-            # Start analysis in background thread
-            self._start_background_analysis(request)
-
         except Exception as e:
-            self._logger.error(f"Error creating analysis request: {e}")
-            self._show_error(f"Error creating analysis request: {str(e)}")
+            self._logger.error(f"Error starting analysis: {e}")
+            self._show_error(f"Error starting analysis: {str(e)}")
     
     def _show_error(self, message: str):
         """Show error message and reset UI state."""
@@ -1389,7 +1144,8 @@ class AIAnalysisPanel(QWidget):
 
         return validation_result.is_valid
 
-    def _start_background_analysis(self, request: AIAnalysisRequest):
+    def _start_background_analysis(self, analysis_type, primary_image, additional_sequences, 
+                                   confidence_threshold=0.75, apply_refinement=True, save_intermediate_files=False):
         """Start analysis in background thread."""
         if hasattr(self, '_run_button'):
             self._run_button.setEnabled(False)
@@ -1408,7 +1164,15 @@ class AIAnalysisPanel(QWidget):
         if hasattr(self, '_progress_timer'):
             self._progress_timer.start(100)
 
-        self._worker_thread = AIAnalysisWorkerThread(self._orchestrator, request)
+        self._worker_thread = AIAnalysisWorkerThread(
+            orchestrator=self._orchestrator,
+            analysis_type=analysis_type,
+            primary_image=primary_image,
+            additional_sequences=additional_sequences,
+            confidence_threshold=confidence_threshold,
+            apply_refinement=apply_refinement,
+            save_intermediate_files=save_intermediate_files
+        )
         self._worker_thread.analysis_completed.connect(self._on_analysis_completed)
         self._worker_thread.analysis_failed.connect(self._on_analysis_failed)
         self._worker_thread.progress_update.connect(self._on_progress_update)
@@ -1524,291 +1288,8 @@ class AIAnalysisPanel(QWidget):
         self._update_analysis_status()
     
     def _display_analysis_results(self, result: AIAnalysisResult):
-        """Display analysis results in the simplified UI."""
-        try:
-            summary = result.get_analysis_summary()
-            
-            summary_text = f"<b>Analysis Complete!</b><br><br>"
-            summary_text += f"<b>Type:</b> {summary['analysis_type'].replace('_', ' ').title()}<br>"
-            summary_text += f"<b>Structures Found:</b> {summary['segmentations_count']}<br>"
-            summary_text += f"<b>Overall Confidence:</b> {summary['overall_confidence']}<br>"
-            summary_text += f"<b>Processing Time:</b> {summary['processing_time']}<br>"
-            
-            if summary['total_volume_mm3'] > 0:
-                summary_text += f"<b>Total Volume:</b> {summary['total_volume_mm3']:.1f} mm³<br>"
-            
-            if summary['structures_detected']:
-                summary_text += f"<br><b>Detected Structures:</b><br>"
-                for structure in summary['structures_detected']:
-                    structure_name = structure.replace('_', ' ').title()
-                    summary_text += f"• {structure_name}<br>"
-            
-            if hasattr(self, '_summary_text'):
-                import re
-                plain_text = re.sub('<[^<]+?>', '', summary_text).replace('<br>', '\n')
-                self._summary_text.setPlainText(plain_text)
-            elif hasattr(self, '_results_summary'):
-                # Fallback to simplified interface
-                self._results_summary.setStyleSheet("color: #2e7d32; background-color: #e8f5e8; padding: 12px; border-radius: 6px;")
-                self._results_summary.setText(summary_text)
-            
-            if hasattr(self, '_results_section'):
-                self._results_section.setVisible(True)
-            
-            if hasattr(self, '_results_tree'):
-                # Original interface - populate the tree widget
-                self._populate_results_tree(result)
-            elif hasattr(self, '_overlay_controls_layout'):
-                self._create_overlay_controls(result)
-            
-            
-        except Exception as e:
-            self._logger.error(f"Error displaying analysis results: {e}")
-            if hasattr(self, '_summary_text'):
-                self._summary_text.setPlainText(f"Error displaying results: {str(e)}")
-            elif hasattr(self, '_results_summary'):
-                self._results_summary.setStyleSheet("color: #d32f2f; background-color: #ffebee; padding: 12px; border-radius: 6px;")
-                self._results_summary.setText(f"Error displaying results: {str(e)}")
-    
-    def _populate_results_tree(self, result: AIAnalysisResult):
-        """Populate the results tree widget with analysis results (original interface)."""
-        try:
-            from PyQt6.QtWidgets import QTreeWidgetItem
-            from PyQt6.QtCore import Qt
-            
-            self._results_tree.clear()
-            
-            for i, segmentation in enumerate(result.segmentations):
-                item = QTreeWidgetItem(self._results_tree)
-                
-                # Structure name
-                structure_name = segmentation.anatomical_region.value.replace('_', ' ').title()
-                item.setText(0, structure_name)
-                
-                confidence = getattr(segmentation, 'confidence_score', 0.0)
-                item.setText(1, f"{confidence:.2f}")
-                
-                # Volume (from overlay data if available)
-                volume_text = "N/A"
-                if i < len(result.overlay_data):
-                    volume_mm3 = result.overlay_data[i].volume_mm3
-                    if volume_mm3 > 0:
-                        volume_text = f"{volume_mm3:.1f}"
-                item.setText(2, volume_text)
-                
-                # Visibility checkbox
-                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                item.setCheckState(3, Qt.CheckState.Checked)
-                
-                # Store overlay ID for visibility control
-                overlay_id = f"ai_{result.analysis_type.value}_{segmentation.anatomical_region.value}"
-                item.setData(0, Qt.ItemDataRole.UserRole, overlay_id)
-            
-            
-        except Exception as e:
-            self._logger.error(f"Error populating results tree: {e}")
-    
-    def _create_overlay_controls(self, result: AIAnalysisResult):
-        """Create dynamic overlay controls for each segmentation."""
-        try:
-            for i in reversed(range(self._overlay_controls_layout.count())):
-                child = self._overlay_controls_layout.itemAt(i).widget()
-                if child:
-                    child.setParent(None)
-            
-            for i, overlay in enumerate(result.overlay_data):
-                overlay_control = self._create_single_overlay_control(overlay, result.analysis_type)
-                self._overlay_controls_layout.addWidget(overlay_control)
-            
-            
-        except Exception as e:
-            self._logger.error(f"Error creating overlay controls: {e}")
-    
-    def _create_single_overlay_control(self, overlay, analysis_type):
-        """Create control widget for a single overlay."""
-        from PyQt6.QtWidgets import QFrame, QCheckBox, QHBoxLayout, QVBoxLayout, QLabel
-        from PyQt6.QtGui import QFont
-        
-        frame = QFrame()
-        frame.setFrameStyle(QFrame.Shape.StyledPanel)
-        frame.setStyleSheet("QFrame { border: 1px solid #ddd; border-radius: 4px; margin: 2px; background: #fafafa; }")
-        
-        layout = QHBoxLayout(frame)
-        layout.setContentsMargins(8, 6, 8, 6)
-        
-        # Visibility checkbox
-        checkbox = QCheckBox()
-        checkbox.setChecked(True)
-        
-        checkbox.stateChanged.connect(lambda state: self._on_overlay_checkbox_changed(checkbox, overlay))
-        
-        # Structure info
-        info_layout = QVBoxLayout()
-        info_layout.setSpacing(2)
-        
-        name_label = QLabel(overlay.name)
-        name_label.setFont(QFont("", 10, QFont.Weight.DemiBold))
-        
-        details_text = f"Confidence: {overlay.confidence_score:.2f}"
-        if overlay.volume_mm3 > 0:
-            details_text += f" | Volume: {overlay.volume_mm3:.1f} mm³"
-        
-        details_label = QLabel(details_text)
-        details_label.setFont(QFont("", 8))
-        details_label.setStyleSheet("color: #666;")
-        
-        info_layout.addWidget(name_label)
-        info_layout.addWidget(details_label)
-        
-        layout.addWidget(checkbox)
-        layout.addLayout(info_layout, 1)
-        
-        # Store overlay data for future reference
-        frame._overlay_data = overlay
-        frame._checkbox = checkbox
-        
-        return frame
-    
-    def _on_overlay_visibility_changed(self, item, column: int):
-        """Handle overlay visibility checkbox changes in QTreeWidget (original interface)."""
-        if column == 3:  # Visibility column
-            try:
-                from PyQt6.QtCore import Qt
-                overlay_id = item.data(0, Qt.ItemDataRole.UserRole)
-                is_visible = item.checkState(3) == Qt.CheckState.Checked
-                
-                if overlay_id:
-                    self.overlay_visibility_changed.emit(overlay_id, is_visible)
-                    
-            except Exception as e:
-                self._logger.error(f"Error handling tree overlay visibility change: {e}")
-    
-    def _on_overlay_checkbox_changed(self, checkbox, overlay_data):
-        """Handle overlay visibility checkbox changes in simplified UI."""
-        try:
-            overlay_id = f"ai_{overlay_data.anatomical_region.value}_{overlay_data.name}"
-            is_visible = checkbox.isChecked()
-            
-            self.overlay_visibility_changed.emit(overlay_id, is_visible)
-            
-            
-        except Exception as e:
-            self._logger.error(f"Error handling overlay visibility change: {e}")
-    
-    def _toggle_all_overlays(self, visible: bool):
-        """Show or hide all overlays - works with both interface types."""
-        try:
-            if hasattr(self, '_results_tree'):
-                # Original interface - toggle tree checkboxes
-                from PyQt6.QtCore import Qt
-                for i in range(self._results_tree.topLevelItemCount()):
-                    item = self._results_tree.topLevelItem(i)
-                    item.setCheckState(3, Qt.CheckState.Checked if visible else Qt.CheckState.Unchecked)
-                    
-            elif hasattr(self, '_overlay_controls_layout'):
-                for i in range(self._overlay_controls_layout.count()):
-                    widget = self._overlay_controls_layout.itemAt(i).widget()
-                    if widget and hasattr(widget, '_checkbox'):
-                        widget._checkbox.setChecked(visible)
-            
-            
-        except Exception as e:
-            self._logger.error(f"Error toggling all overlays: {e}")
-
-    def _on_opacity_changed(self, value: int):
-        """Handle opacity slider value changes."""
-        try:
-            # Update the displayed percentage
-            if hasattr(self, '_opacity_value_label'):
-                self._opacity_value_label.setText(f"{value}%")
-
-            # Convert to 0.0-1.0 range for overlay service
-            opacity = value / 100.0
-
-            # Emit signal for overlay service to update all overlays
-            self.overlay_opacity_changed.emit(opacity)
-
-            self._logger.debug(f"Overlay opacity changed to {value}% ({opacity:.2f})")
-
-        except Exception as e:
-            self._logger.error(f"Error changing overlay opacity: {e}")
-
-    def _save_masks(self):
-        """Save generated masks to file."""
-        if not self._current_analysis_result:
-            QMessageBox.warning(
-                self,
-                "No Analysis Available",
-                "No analysis results available to save. Please run an analysis first."
-            )
-            return
-
-        format_text = self._save_format_combo.currentText()
-        if ".nii.gz" in format_text:
-            extension = ".nii.gz"
-        elif ".dcm" in format_text:
-            extension = ".dcm"
-        elif ".stl" in format_text:
-            extension = ".stl"
-        elif ".mha" in format_text:
-            extension = ".mha"
-        else:
-            extension = ".nii.gz"
-
-        # Open save dialog for directory selection
-        file_dialog = QFileDialog(self)
-        file_dialog.setWindowTitle("Save AI Analysis Masks")
-        file_dialog.setFileMode(QFileDialog.FileMode.Directory)
-        file_dialog.setOption(QFileDialog.Option.ShowDirsOnly, True)
-
-        if file_dialog.exec() == QFileDialog.DialogCode.Accepted:
-            save_dir = Path(file_dialog.selectedFiles()[0])
-
-            # Map extension to export service format
-            format_map = {
-                ".nii.gz": "nifti",
-                ".dcm": "dicom_seg",
-                ".stl": "stl",
-                ".mha": "nifti"  # MHA uses same exporter as NIfTI
-            }
-
-            export_format = format_map.get(extension, "nifti")
-
-            try:
-                # Call export service to save masks
-                self._logger.info(f"Saving masks in {export_format} format to {save_dir}")
-
-                exported_files = self._export_service.export_analysis_masks(
-                    analysis_result=self._current_analysis_result,
-                    format=export_format,
-                    export_path=save_dir
-                )
-
-                if exported_files:
-                    self._logger.info(f"Successfully saved {len(exported_files)} mask file(s)")
-
-                    # Show success message to user
-                    QMessageBox.information(
-                        self,
-                        "Masks Saved",
-                        f"Successfully saved {len(exported_files)} mask file(s) to:\n{save_dir}\n\nFormat: {extension}"
-                    )
-                else:
-                    self._logger.error("Export service returned no files")
-                    QMessageBox.warning(
-                        self,
-                        "Save Failed",
-                        "Failed to save masks. Check the logs for details."
-                    )
-
-            except Exception as e:
-                self._logger.error(f"Error saving masks: {e}", exc_info=True)
-                QMessageBox.critical(
-                    self,
-                    "Save Error",
-                    f"An error occurred while saving masks:\n{str(e)}"
-                )
-            
+        """Display analysis results (delegated)."""
+        self._result_visualizer.display_results(result)
     
     def get_current_result(self) -> Optional[AIAnalysisResult]:
         """Get the current analysis result."""
@@ -1817,17 +1298,7 @@ class AIAnalysisPanel(QWidget):
     def clear_results(self):
         """Clear current analysis results."""
         self._current_analysis_result = None
-        self._results_tree.clear()
-        self._summary_text.setPlainText("No analysis performed yet.")
-
-        self._show_all_btn.setEnabled(False)
-        self._hide_all_btn.setEnabled(False)
-        if hasattr(self, '_opacity_slider'):
-            self._opacity_slider.setEnabled(False)
-            self._opacity_slider.setValue(70)  # Reset to default
-            if hasattr(self, '_opacity_value_label'):
-                self._opacity_value_label.setText("70%")
-        self._save_masks_btn.setEnabled(False)
+        self._result_visualizer.clear_results()
     
     def set_current_medical_image(self, medical_image, file_path=None):
         """Set the currently loaded medical image from Patient Studies."""
@@ -2058,16 +1529,17 @@ class AIAnalysisPanel(QWidget):
     
     def _cleanup_temp_files(self):
         """Clean up temporary files created for previous analyses (REFACTORED - delegated to service)."""
-        # Delegate to NIfTIConverter service
-        deleted_count = self._nifti_converter.cleanup_temp_files()
-
-        # Also cleanup the temp directory if empty
-        self._nifti_converter.cleanup_temp_directory(
-            temp_dir=self._temp_dir,
-            remove_if_empty=True
-        )
-
-        self._temp_files_created.clear()
+        # Clean up temporary files
+        if hasattr(self, '_temp_files_created'):
+            deleted_count = 0
+            for temp_file in self._temp_files_created:
+                try:
+                    if Path(temp_file).exists():
+                        Path(temp_file).unlink()
+                        deleted_count += 1
+                except Exception as e:
+                    self._logger.warning(f"Could not delete temp file {temp_file}: {e}")
+            self._temp_files_created.clear()
 
         self._logger.info(f"Cleaned up {deleted_count} temporary files")
     

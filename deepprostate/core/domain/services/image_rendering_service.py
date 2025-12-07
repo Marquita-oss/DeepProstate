@@ -2,7 +2,7 @@ import numpy as np
 import logging
 from typing import Optional, Tuple, Dict, Any
 from PyQt6.QtGui import QPixmap, QImage, QColor
-from PyQt6.QtCore import QPointF
+from PyQt6.QtCore import QPointF, QSize
 
 from deepprostate.core.domain.entities.medical_image import MedicalImage
 
@@ -104,6 +104,21 @@ class ImageRenderingService:
             if image_data is None or image_data.size == 0:
                 return None
 
+            # Check cache
+            current_params = (
+                id(image_data), 
+                apply_windowing, 
+                series_uid, 
+                spacing, 
+                plane, 
+                self._zoom_factor, 
+                self.get_window_level(series_uid)
+            )
+            
+            if hasattr(self, '_last_render_params') and self._last_render_params == current_params:
+                if hasattr(self, '_last_pixmap') and self._last_pixmap:
+                    return self._last_pixmap
+
             if len(image_data.shape) > 2:
                 image_data = image_data[:, :, 0] if image_data.shape[2] == 1 else image_data
 
@@ -129,16 +144,35 @@ class ImageRenderingService:
             
             pixmap = QPixmap.fromImage(qimage)
             
-            pixmap = self._apply_aspect_ratio_correction(pixmap, spacing, plane, series_uid)
+            # Calculate target size with aspect ratio correction
+            target_size = self._calculate_corrected_size(
+                QSize(width, height), 
+                spacing, 
+                plane, 
+                series_uid
+            )
             
+            # Apply zoom factor to the target size
             if abs(self._zoom_factor - 1.0) > 0.01:
-                scaled_size = pixmap.size() * self._zoom_factor
+                target_size = target_size * self._zoom_factor
+            
+            # Create pixmap
+            pixmap = QPixmap.fromImage(qimage)
+            
+            # Single scaling operation if needed
+            if target_size != pixmap.size():
                 from PyQt6.QtCore import Qt
+                # Use FastTransformation (Nearest Neighbor) for performance and medical accuracy
+                # SmoothTransformation can be too slow for high-res and introduces blurring
                 pixmap = pixmap.scaled(
-                    scaled_size,
-                    aspectRatioMode=Qt.AspectRatioMode.KeepAspectRatio,
-                    transformMode=Qt.TransformationMode.SmoothTransformation
+                    target_size,
+                    aspectRatioMode=Qt.AspectRatioMode.IgnoreAspectRatio,
+                    transformMode=Qt.TransformationMode.FastTransformation
                 )
+            
+            # Update cache
+            self._last_render_params = current_params
+            self._last_pixmap = pixmap
             
             return pixmap
             
@@ -186,26 +220,37 @@ class ImageRenderingService:
         
         self.logger.debug("Rendering state restored")
     
-    def _apply_aspect_ratio_correction(
+    def get_corrected_image_size(
         self, 
-        pixmap: QPixmap, 
+        original_size: QSize, 
         spacing: Optional[Tuple[float, float]], 
         plane: str,
         series_uid: Optional[str] = None
-    ) -> QPixmap:
+    ) -> QSize:
+        """Public wrapper to calculate corrected size without rendering."""
+        return self._calculate_corrected_size(original_size, spacing, plane, series_uid)
+
+    def _calculate_corrected_size(
+        self, 
+        original_size: QSize, 
+        spacing: Optional[Tuple[float, float]], 
+        plane: str,
+        series_uid: Optional[str] = None
+    ) -> QSize:
+        """Calculate the target size after aspect ratio correction without scaling yet."""
         original_spacing = self._get_original_image_spacing(series_uid)
         if original_spacing is None or len(original_spacing) != 2:
-            return pixmap
+            return original_size
         
         spacing_x, spacing_y = original_spacing
         
         if spacing_x <= 0 or spacing_y <= 0:
-            return pixmap
+            return original_size
         
         raw_aspect_ratio = spacing_y / spacing_x 
         
         if abs(raw_aspect_ratio - 1.0) < 0.02:
-            return pixmap
+            return original_size
         
         from deepprostate.core.domain.utils.image_orientation_detector import detect_image_orientation
         
@@ -217,6 +262,7 @@ class ImageRenderingService:
         
         original_orientation = detect_image_orientation(dicom_metadata, series_uid)
         
+        # Correction logic (same as before)
         if original_orientation != plane:
             if original_orientation in ["sagittal", "coronal"] or plane in ["sagittal", "coronal"]:
                 max_correction_factor = 6.0  
@@ -235,7 +281,6 @@ class ImageRenderingService:
         if raw_aspect_ratio > max_correction_factor:
             excess_factor = raw_aspect_ratio / max_correction_factor
             aspect_ratio = max_correction_factor * (1.0 + 0.3 * np.log(excess_factor))
-            self.logger.debug(f"Progressive correction applied for {plane}: {raw_aspect_ratio:.2f} -> {aspect_ratio:.2f}")
         elif raw_aspect_ratio < (1.0 / max_correction_factor):
             min_threshold = (1.0 / max_correction_factor)
             
@@ -255,39 +300,21 @@ class ImageRenderingService:
             else:
                 excess_factor = target_ratio / raw_aspect_ratio
                 aspect_ratio = target_ratio / (1.0 + correction_power * np.log(excess_factor))
-            self.logger.debug(f"Progressive correction applied for {plane}: {raw_aspect_ratio:.2f} -> {aspect_ratio:.2f}")
         else:
             aspect_ratio = raw_aspect_ratio
         
         if correction_strength < 1.0:
             aspect_ratio = 1.0 + (aspect_ratio - 1.0) * correction_strength
         
-        current_size = pixmap.size()
-        
+        # Calculate new dimensions
         if aspect_ratio > 1.0:
-            new_width = int(current_size.width() * aspect_ratio)
-            new_height = current_size.height()
+            new_width = int(original_size.width() * aspect_ratio)
+            new_height = original_size.height()
         else:
-            new_width = current_size.width()
-            new_height = int(current_size.height() / aspect_ratio)
-        
-        from PyQt6.QtCore import QSize, Qt
-        corrected_pixmap = pixmap.scaled(
-            QSize(new_width, new_height),
-            aspectRatioMode=Qt.AspectRatioMode.IgnoreAspectRatio,
-            transformMode=Qt.TransformationMode.SmoothTransformation
-        )
-        
-        self.logger.debug(
-            f"Aspect ratio corrected for {plane}: "
-            f"spacing({spacing_x:.2f},{spacing_y:.2f}) -> "
-            f"ratio({aspect_ratio:.2f}) -> "
-            f"size({current_size.width()}x{current_size.height()}) -> "
-            f"({new_width}x{new_height})"
-        )
-        
-        
-        return corrected_pixmap
+            new_width = original_size.width()
+            new_height = int(original_size.height() / aspect_ratio)
+            
+        return QSize(new_width, new_height)
     
     def _get_original_image_spacing(self, series_uid: Optional[str]) -> Optional[Tuple[float, float]]:
         if not series_uid or not hasattr(self, '_series_data') or series_uid not in self._series_data:
@@ -316,19 +343,24 @@ class ImageRenderingService:
             
             filtered_data = self._filter_outliers_for_wl_calculation(image_data)
             
-            min_val = float(np.min(filtered_data))
-            max_val = float(np.max(filtered_data))
-            mean_val = float(np.mean(filtered_data))
-            std_val = float(np.std(filtered_data))
+            # Optimization: Use a subsample for large datasets to speed up percentile calculation
+            # For 3D volumes, this is critical.
+            sample_size = 100000  # Max pixels to consider
+            if filtered_data.size > sample_size:
+                # Random sampling is better than striding to avoid aliasing artifacts
+                indices = np.random.choice(filtered_data.size, sample_size, replace=False)
+                calculation_data = filtered_data.flat[indices]
+            else:
+                calculation_data = filtered_data
+
+            min_val = float(np.min(calculation_data))
+            max_val = float(np.max(calculation_data))
+            mean_val = float(np.mean(calculation_data))
+            # std_val = float(np.std(calculation_data)) # Unused
             
-            p0_5 = float(np.percentile(filtered_data, 0.5))
-            p99_5 = float(np.percentile(filtered_data, 99.5))
-            p2 = float(np.percentile(filtered_data, 2))
-            p98 = float(np.percentile(filtered_data, 98))
-            p15 = float(np.percentile(filtered_data, 15))
-            p85 = float(np.percentile(filtered_data, 85))
-            p25 = float(np.percentile(filtered_data, 25))
-            p75 = float(np.percentile(filtered_data, 75))
+            # Calculate all percentiles in one call for efficiency
+            percentiles = np.percentile(calculation_data, [0.5, 2, 15, 25, 75, 85, 98, 99.5])
+            p0_5, p2, p15, p25, p75, p85, p98, p99_5 = percentiles
             
             if modality == 'T2W':
                 optimal_window = max(400, p99_5 - p0_5)
@@ -371,16 +403,31 @@ class ImageRenderingService:
     
     def _filter_outliers_for_wl_calculation(self, image_data: np.ndarray) -> np.ndarray:
         try:
-            p0_1 = np.percentile(image_data, 0.1)
-            p99_9 = np.percentile(image_data, 99.9)
+            # Optimization: Use subsample for percentile calculation
+            if image_data.size > 100000:
+                indices = np.random.choice(image_data.size, 100000, replace=False)
+                sample_data = image_data.flat[indices]
+            else:
+                sample_data = image_data
+
+            p0_1 = np.percentile(sample_data, 0.1)
+            p99_9 = np.percentile(sample_data, 99.9)
             
-            filtered_data = image_data[(image_data >= p0_1) & (image_data <= p99_9)]
+            # We still need to filter the *original* data to get valid stats, 
+            # but we can just clip it to avoid creating a copy if possible, 
+            # or just return the clipped version for calculation.
+            # Actually, for W/L we just want the distribution of "valid" pixels.
+            # So we can return the filtered SAMPLE if we are only using it for stats.
+            # But the original code returns 'filtered_data' which is then used for min/max/mean.
             
-            if filtered_data.size < image_data.size * 0.8:
-                self.logger.warning("Outlier filtering removed too much data, using original")
-                return image_data
+            # Let's return the filtered SAMPLE. It's an approximation but good enough for W/L.
+            filtered_sample = sample_data[(sample_data >= p0_1) & (sample_data <= p99_9)]
             
-            return filtered_data
+            if filtered_sample.size < sample_data.size * 0.8:
+                self.logger.warning("Outlier filtering removed too much data, using original sample")
+                return sample_data
+            
+            return filtered_sample
             
         except Exception as e:
             self.logger.error(f"Error filtering outliers: {e}")

@@ -17,15 +17,6 @@
 
 ---
 
-## Overview
-
-**DeepProstate** is a medical imaging application for prostate MRI analysis using AI-powered automatic segmentation with nnUNet v2. Built with Clean Architecture principles for reliability and maintainability.
-
-### Key Features
-
-- 🤖 **AI Segmentation**: Automatic prostate gland, zonal anatomy (TZ/PZ), and csPCa detection
-- 🖼️ **Advanced Visualization**: Multi-planar views (Axial/Sagittal/Coronal) and 3D volume rendering
-- ✏️ **Manual Editing**: Brush tools with undo/redo for segmentation refinement
 - 📊 **Quantitative Analysis**: Volume calculations and radiomics metrics
 - 🔄 **Format Support**: DICOM, NIfTI, MHA, NRRD
 - 🛡️ **Medical Compliance**: HIPAA-compliant logging and audit trails

@@ -11,21 +11,25 @@ from deepprostate.core.domain.services.segmentation_conversion_service import (
     SegmentationConversionService, SegmentationConversionError
 )
 
+from deepprostate.core.domain.services.config_service import ConfigService
+
 
 class AISegmentationService:
     def __init__(
         self,
         segmentation_repository: SegmentationRepository,
         model_config: Dict[str, Any],
-        dynamic_config_service=None
+        dynamic_config_service=None,
+        config_service: Optional[ConfigService] = None
     ):
         self._segmentation_repository = segmentation_repository
         self._dynamic_config_service = dynamic_config_service
+        self._config_service = config_service or ConfigService()
         self._logger = logging.getLogger(__name__)
 
         self._model_service = AIModelService(model_config, dynamic_config_service)
         self._validation_service = ImageValidationService()
-        self._conversion_service = SegmentationConversionService(self._model_service)
+        self._conversion_service = SegmentationConversionService(self._model_service, self._config_service)
 
         self._logger.info("AISegmentationService initialized")
     
@@ -92,7 +96,8 @@ class AISegmentationService:
                     "refined_from": existing_segmentation.segmentation_id,
                     "refinement_hints": refinement_hints,
                     "refinement_applied": True
-                }
+                },
+                confidence_thresholds=self._config_service.get_confidence_thresholds()
             )
 
             await self._segmentation_repository.save_segmentation(refined_segmentation)

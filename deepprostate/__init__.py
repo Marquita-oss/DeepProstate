@@ -5,7 +5,7 @@ A comprehensive medical imaging application for prostate analysis
 using deep learning and Clean Architecture principles.
 """
 
-__version__ = "1.4.0"
+__version__ = "1.4.4"
 __author__ = "Ronald Marca"
 __email__ = "rnldmarca@gmail.com"
 
