@@ -10,34 +10,76 @@ import math
 import logging
 
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSplitter,
-    QFrame, QScrollArea, QComboBox, QPushButton, QCheckBox, QSlider, QSpinBox
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QSplitter,
+    QFrame,
+    QScrollArea,
+    QComboBox,
+    QPushButton,
+    QCheckBox,
+    QSlider,
+    QSpinBox,
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QPoint, QPointF, QTimer, QSize
+from PyQt6.QtCore import Qt, pyqtSignal, QPointF, QTimer, QSize
 from PyQt6.QtGui import (
-    QPainter, QPen, QBrush, QColor, QPixmap, QImage,
-    QPainterPath, QFont, QMouseEvent, QPaintEvent, QKeyEvent
+    QPainter,
+    QPen,
+    QBrush,
+    QColor,
+    QPixmap,
+    QImage,
+    QPainterPath,
+    QFont,
+    QMouseEvent,
+    QPaintEvent,
+    QKeyEvent,
 )
 
-from deepprostate.core.domain.services.image_rendering_service import ImageRenderingService
-from deepprostate.core.domain.services.segmentation_overlay_service import SegmentationOverlayService
-from deepprostate.core.domain.services.multi_view_manager_service import MultiViewManagerService, ViewLayoutMode
+from deepprostate.core.domain.services.image_rendering_service import (
+    ImageRenderingService,
+)
+from deepprostate.core.domain.services.segmentation_overlay_service import (
+    SegmentationOverlayService,
+)
+from deepprostate.core.domain.services.multi_view_manager_service import (
+    MultiViewManagerService,
+    ViewLayoutMode,
+)
+from deepprostate.core.domain.services.pixel_information_service import (
+    PixelInformationService,
+)
 from deepprostate.core.domain.entities.medical_image import MedicalImage, ImagePlaneType
 from .volume_viewer_3d import VolumeViewer3D
 from deepprostate.frameworks.infrastructure.ui.tools.tool import Tool
-from deepprostate.frameworks.infrastructure.ui.tools.measurement_tool import MeasurementTool
-from deepprostate.frameworks.infrastructure.ui.tools.segmentation_tool import SegmentationTool
-from deepprostate.frameworks.infrastructure.ui.widgets.components.medical_image_canvas import MedicalImageCanvas
-from deepprostate.frameworks.infrastructure.ui.widgets.components.medical_image_canvas import MedicalImageCanvas
-from deepprostate.frameworks.infrastructure.ui.widgets.components.canvas_manager import CanvasManager
-from deepprostate.frameworks.infrastructure.ui.widgets.components.overlay_manager import OverlayManager
+from deepprostate.frameworks.infrastructure.ui.tools.measurement_tool import (
+    MeasurementTool,
+)
+from deepprostate.frameworks.infrastructure.ui.tools.segmentation_tool import (
+    SegmentationTool,
+)
+from deepprostate.frameworks.infrastructure.ui.widgets.components.medical_image_canvas import (
+    MedicalImageCanvas,
+)
+from deepprostate.frameworks.infrastructure.ui.widgets.components.medical_image_canvas import (
+    MedicalImageCanvas,
+)
+from deepprostate.frameworks.infrastructure.ui.widgets.components.canvas_manager import (
+    CanvasManager,
+)
+from deepprostate.frameworks.infrastructure.ui.widgets.components.overlay_manager import (
+    OverlayManager,
+)
+
 
 class ImageViewer2D(QWidget):
     """
     Refactored coordinator that maintains the EXACT UI of the reference images.
     Includes all controls: slice, plane, window/level, and visual selection system.
     """
-    
+
     # Original signals from the God Object
     slice_changed = pyqtSignal(int)
     measurement_added = pyqtSignal(dict)
@@ -45,93 +87,101 @@ class ImageViewer2D(QWidget):
     view_changed = pyqtSignal(str)  # plane name
     pixel_clicked = pyqtSignal(int, int, float)  # x, y, intensity
     segmentation_selection_changed = pyqtSignal(str)  # segmentation name
-    current_image_changed = pyqtSignal(object)  # MedicalImage for automatic metrics calculation
-    
+    current_image_changed = pyqtSignal(
+        object
+    )  # MedicalImage for automatic metrics calculation
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.logger = logging.getLogger(self.__class__.__name__)
-        
+
         # Tool Management
-        from deepprostate.frameworks.infrastructure.ui.tools.window_level_tool import WindowLevelTool
+        from deepprostate.frameworks.infrastructure.ui.tools.window_level_tool import (
+            WindowLevelTool,
+        )
+
         self._tools = {
-            'measure': MeasurementTool(self),
-            'segment': SegmentationTool(self),
-            'window_level': WindowLevelTool(self)
+            "measure": MeasurementTool(self),
+            "segment": SegmentationTool(self),
+            "window_level": WindowLevelTool(self),
         }
         self._active_tool: Optional[Tool] = None
-        
+
         # Specialized services (Clean Architecture)
         # Specialized services (Clean Architecture)
         self._rendering_service = ImageRenderingService()
         self._view_manager = MultiViewManagerService()
         self._overlay_service = SegmentationOverlayService()
-        
+        self._pixel_info_service = PixelInformationService()
+
         self._canvas_manager = CanvasManager(
-            self._rendering_service,
-            self._overlay_service,
-            self._view_manager
+            self._rendering_service, self._overlay_service, self._view_manager
         )
-        
+
         self._overlay_manager = OverlayManager(
-            self._overlay_service,
-            self._canvas_manager
+            self._overlay_service, self._canvas_manager
         )
-        
+
         # Current state
         self._current_image: Optional[MedicalImage] = None
         self._layout_mode = "single"  # "single" or "quad"
         self._active_view_plane = "axial"
         self._manual_zoom_active = False  # Flag to avoid auto-fit during manual zoom
         self._current_patient_id = None  # Track current patient for mask cleanup
-        
 
         # State for cursor synchronization
         self._cursor_sync_enabled = False
         self._is_3d_mode = False
         self._volume_viewer: Optional[VolumeViewer3D] = None
-        
+
         self._active_overlay_id: Optional[str] = None
         self._active_segmentation_name: Optional[str] = None
 
         # Setup UI
         self._setup_ui()
         self._setup_connections()
-        
+
         # Setup canvas connections
         for plane in ["axial", "sagittal", "coronal", "main"]:
             canvas = self._canvas_manager.get_canvas(plane)
             if canvas:
                 self._setup_canvas_connections(canvas, plane)
-                
+
         # Connect CanvasManager signals
-        self._canvas_manager.active_view_changed.connect(self._on_active_view_changed_from_manager)
+        self._canvas_manager.active_view_changed.connect(
+            self._on_active_view_changed_from_manager
+        )
 
         # Activate default tool (Window/Level)
-        self.set_tool('window_level')
+        self.set_tool("window_level")
 
         self.logger.info("ImageViewer2D initialized with complete UI controls")
-    
+
     def set_tool(self, tool_name: str):
         """Set the active tool."""
         if self._active_tool:
             self._active_tool.deactivate()
-            
+
         if tool_name in self._tools:
             self._active_tool = self._tools[tool_name]
             self._active_tool.activate()
             self._canvas_manager.set_active_tool(self._active_tool)
-            
+
             # Set cursor based on tool
-            if tool_name == 'measure':
+            if tool_name == "measure":
                 self.setCursor(Qt.CursorShape.CrossCursor)
-            elif tool_name == 'segment':
-                self.setCursor(Qt.CursorShape.ArrowCursor) # Tool handles its own cursor
-            elif tool_name == 'window_level':
-                self.setCursor(Qt.CursorShape.ArrowCursor) # Tool handles its own cursor
+            elif tool_name == "segment":
+                self.setCursor(
+                    Qt.CursorShape.ArrowCursor
+                )  # Tool handles its own cursor
+            elif tool_name == "window_level":
+                self.setCursor(
+                    Qt.CursorShape.ArrowCursor
+                )  # Tool handles its own cursor
         else:
             # Default to WindowLevelTool if available, else None
-            if 'window_level' in self._tools:
-                self._active_tool = self._tools['window_level']
+            if "window_level" in self._tools:
+                self._active_tool = self._tools["window_level"]
                 self._active_tool.activate()
                 self._canvas_manager.set_active_tool(self._active_tool)
                 self.setCursor(Qt.CursorShape.ArrowCursor)
@@ -139,69 +189,76 @@ class ImageViewer2D(QWidget):
                 self._active_tool = None
                 self._canvas_manager.set_active_tool(None)
                 self.setCursor(Qt.CursorShape.ArrowCursor)
-            
+
         self.update_canvas()
 
     def update_canvas(self):
-        """Trigger canvas update."""
-        self._canvas_manager.update_all_canvases()
+        """Trigger canvas update with overlay recomposition."""
+        self._canvas_manager.refresh_visuals()
 
-    def _get_image_coords(self, pos: QPoint) -> Optional[Tuple[int, int, int]]:
-        """Helper to get image coordinates from screen position."""
-        # Placeholder for coordinate conversion logic
-        # In real app, this would use the rendering service or canvas geometry
-        return (0, 0, 0)
-
-    
     def _setup_ui(self) -> None:
         """Configures the EXACT interface of the reference images."""
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        
+
         # TOP BAR: Layout + Show Segmentations (EXACT to original)
         self._controls_frame = QFrame()
         self._controls_frame.setFixedHeight(40)
         self._controls_frame.setFrameStyle(QFrame.Shape.NoFrame)
         layout.addWidget(self._controls_frame)
-        
+
         controls_layout = QHBoxLayout(self._controls_frame)
-        
+
         controls_layout.addWidget(QLabel("Layout:"))
         self._layout_combo = QComboBox()
         self._layout_combo.addItems(["Single View", "Quad View"])
         self._layout_combo.currentTextChanged.connect(self._change_layout)
         controls_layout.addWidget(self._layout_combo)
-        
+
         # Visual separator
         controls_layout.addWidget(QLabel("|"))
-        
+
         # 2D/3D Toggle button
         self._view_mode_button = QPushButton("3D View")
         self._view_mode_button.setFixedWidth(80)
         self._view_mode_button.setCheckable(True)
         self._view_mode_button.clicked.connect(self._toggle_view_mode)
         controls_layout.addWidget(self._view_mode_button)
-        
+
         controls_layout.addStretch()
+
+        from PyQt6.QtWidgets import QLabel as _QLabel
+
+        _display_label = _QLabel("Display:")
+        _display_label.setStyleSheet("color: #aaaaaa; font-size: 9pt;")
+        controls_layout.addWidget(_display_label)
 
         self._segmentation_selector = QComboBox()
         self._segmentation_selector.addItem("None")
         self._segmentation_selector.setMinimumWidth(150)
-        self._segmentation_selector.setToolTip("Select which segmentation to display")
-        self._segmentation_selector.currentTextChanged.connect(self._on_segmentation_selection_changed)
+        self._segmentation_selector.setToolTip(
+            "Display: choose which segmentation overlay to show in the viewer.\n"
+            "Use the panel's Edit Target selector to choose what to paint on."
+        )
+        self._segmentation_selector.currentTextChanged.connect(
+            self._on_segmentation_selection_changed
+        )
         controls_layout.addWidget(self._segmentation_selector)
-        
+
         # MAIN DISPLAY AREA (delegated to CanvasManager)
         self._viewer_container = self._canvas_manager.widget
         layout.addWidget(self._viewer_container)
-        
+
         # BOTTOM BAR: Slice + Plane + W/L (FROM REFERENCE IMAGES)
         self._create_bottom_controls()
         layout.addWidget(self._bottom_controls_frame)
-        
+
         # PIXEL INFORMATION (EXACT to original)
-        self._pixel_info_label = QLabel("Move mouse over image to see pixel information")
-        self._pixel_info_label.setStyleSheet("""
+        self._pixel_info_label = QLabel(
+            "Move mouse over image to see pixel information"
+        )
+        self._pixel_info_label.setStyleSheet(
+            """
             QLabel {
                 background-color: palette(base);
                 color: palette(text);
@@ -212,40 +269,41 @@ class ImageViewer2D(QWidget):
                 max-height: 24px;
                 min-height: 20px;
             }
-        """)
+        """
+        )
         layout.addWidget(self._pixel_info_label)
-        
+
         # self._setup_permanent_layouts() - Managed by CanvasManager
-        
+
         # self._layout_mode = "single" - Managed by CanvasManager
-    
+
     def _create_bottom_controls(self):
         """Creates bottom control bar (FROM REFERENCE IMAGES)."""
         self._bottom_controls_frame = QFrame()
         self._bottom_controls_frame.setFixedHeight(40)
         self._bottom_controls_frame.setFrameStyle(QFrame.Shape.StyledPanel)
-        
+
         layout = QHBoxLayout(self._bottom_controls_frame)
         layout.setSpacing(8)  # Consistent spacing
-        
+
         # SLICE CONTROLS - Flex 2 (reduced space to give more to others)
         layout.addWidget(QLabel("Slice:"))
         self._slice_slider = QSlider(Qt.Orientation.Horizontal)
         self._slice_slider.setMinimumWidth(80)  # Minimum even more reduced
         self._slice_slider.valueChanged.connect(self._on_slice_changed)
         layout.addWidget(self._slice_slider, 2)  # Stretch factor 2
-        
+
         self._slice_info_label = QLabel("0/0")
         self._slice_info_label.setMinimumWidth(30)
         layout.addWidget(self._slice_info_label)
-        
+
         # PLANE SELECTOR - Fixed width necessary
         layout.addWidget(QLabel("Plane:"))
         self._plane_combo = QComboBox()
         self._plane_combo.addItems(["Axial", "Sagittal", "Coronal"])
         self._plane_combo.currentTextChanged.connect(self._on_plane_changed)
         layout.addWidget(self._plane_combo)
-        
+
         # ZOOM CONTROLS - Flex 1.5 (optimized space)
         layout.addWidget(QLabel("Zoom:"))
         self._zoom_slider = QSlider(Qt.Orientation.Horizontal)
@@ -254,25 +312,27 @@ class ImageViewer2D(QWidget):
         self._zoom_slider.setValue(100)
         self._zoom_slider.valueChanged.connect(self._on_zoom_changed)
         layout.addWidget(self._zoom_slider, 1)  # Stretch factor 1
-        
+
         # Fit to view button
         self._fit_button = QPushButton("Fit")
         self._fit_button.setMaximumWidth(50)
         self._fit_button.clicked.connect(self._fit_to_view)
         layout.addWidget(self._fit_button)
-        
+
         self._cursor_sync_button = QPushButton("Sync Cursors")
         self._cursor_sync_button.setMinimumWidth(80)  # Larger minimum width
         self._cursor_sync_button.setCheckable(True)
-        self._cursor_sync_button.setToolTip("Enable/Disable synchronized cross-hair cursors")
+        self._cursor_sync_button.setToolTip(
+            "Enable/Disable synchronized cross-hair cursors"
+        )
         self._cursor_sync_button.clicked.connect(self._toggle_cursor_sync)
         self._cursor_sync_button.setVisible(False)  # Initially hidden (single view)
         layout.addWidget(self._cursor_sync_button)
-        
+
         self._zoom_label = QLabel("100%")
         self._zoom_label.setMinimumWidth(35)
         layout.addWidget(self._zoom_label)
-        
+
         # WINDOW/LEVEL CONTROLS - Optimized flex (balance for two sliders)
         layout.addWidget(QLabel("W/L:"))
         self._window_slider = QSlider(Qt.Orientation.Horizontal)
@@ -281,7 +341,7 @@ class ImageViewer2D(QWidget):
         self._window_slider.setValue(400)
         self._window_slider.valueChanged.connect(self._on_window_level_changed)
         layout.addWidget(self._window_slider, 1)  # Stretch factor 1
-        
+
         self._level_slider = QSlider(Qt.Orientation.Horizontal)
         self._level_slider.setMinimumWidth(70)  # Mínimo más reducido
         self._level_slider.setRange(-1000, 1000)
@@ -291,8 +351,7 @@ class ImageViewer2D(QWidget):
 
         # Mostrar botón of sincronización in quad view
         self._update_cursor_sync_visibility()
-        
-    
+
     def _setup_connections(self):
         """Configure conexiones internas."""
         pass  # Las conexiones se manejan in _setup_canvas_connections
@@ -301,55 +360,75 @@ class ImageViewer2D(QWidget):
         """Configure conexiones of canvas."""
         if plane == "main":
             # Main canvas usa el plano activo dinámicamente
-            canvas.pixel_hovered.connect(lambda x, y, intensity: self._update_pixel_info(x, y, intensity, self._active_view_plane))
-            canvas.pixel_clicked.connect(lambda x, y, intensity: self.pixel_clicked.emit(x, y, intensity))
-            canvas.slice_navigation_requested.connect(lambda direction: self._handle_slice_navigation(direction, self._active_view_plane))
+            canvas.pixel_hovered.connect(
+                lambda x, y, intensity: self._update_pixel_info(
+                    x, y, intensity, self._active_view_plane
+                )
+            )
+            canvas.pixel_clicked.connect(
+                lambda x, y, intensity: self.pixel_clicked.emit(x, y, intensity)
+            )
+            canvas.slice_navigation_requested.connect(
+                lambda direction: self._handle_slice_navigation(
+                    direction, self._active_view_plane
+                )
+            )
             canvas.canvas_clicked.connect(self._on_canvas_selected)
             canvas.cursor_moved.connect(self._on_cursor_moved)
             canvas.measurement_created.connect(self.measurement_created.emit)
         else:
-            canvas.pixel_hovered.connect(lambda x, y, intensity: self._update_pixel_info(x, y, intensity, plane))
-            canvas.pixel_clicked.connect(lambda x, y, intensity: self.pixel_clicked.emit(x, y, intensity))
-            canvas.slice_navigation_requested.connect(lambda direction: self._handle_slice_navigation(direction, plane))
+            canvas.pixel_hovered.connect(
+                lambda x, y, intensity: self._update_pixel_info(x, y, intensity, plane)
+            )
+            canvas.pixel_clicked.connect(
+                lambda x, y, intensity: self.pixel_clicked.emit(x, y, intensity)
+            )
+            canvas.slice_navigation_requested.connect(
+                lambda direction: self._handle_slice_navigation(direction, plane)
+            )
             canvas.canvas_clicked.connect(self._on_canvas_selected)
             canvas.cursor_moved.connect(self._on_cursor_moved)
             canvas.measurement_created.connect(self.measurement_created.emit)
-    
+
     def _on_canvas_selected(self, plane: str):
         """Handlesr selección of canvas (marco azul)."""
         if plane != self._active_view_plane:
             self._canvas_manager.set_active_view(plane)
-    
+
     def _update_active_view(self, plane: str):
         """Update qué vista está activa (marco azul)."""
         self._canvas_manager.set_active_view(plane)
-        
+
     def _on_active_view_changed_from_manager(self, plane: str):
         """Handle active view change signal from CanvasManager."""
         self._active_view_plane = plane
         self._update_controls_for_active_view()
         self.view_changed.emit(plane)
-    
+
     def _update_controls_for_active_view(self):
         """Update controles for la vista activa."""
         plane_map = {"axial": 0, "sagittal": 1, "coronal": 2}
         self._plane_combo.setCurrentIndex(plane_map.get(self._active_view_plane, 0))
-        
+
         if self._view_manager:
-            min_slice, max_slice = self._view_manager.get_slice_range(self._active_view_plane)
+            min_slice, max_slice = self._view_manager.get_slice_range(
+                self._active_view_plane
+            )
             current_slice = self._view_manager.get_slice_index(self._active_view_plane)
-            
+
             self._slice_slider.setRange(min_slice, max_slice)
             self._slice_slider.setValue(current_slice)
             self._slice_info_label.setText(f"{current_slice}/{max_slice}")
-            
+
             # W/L ahora se maneja globalmente by el rendering service
-            if self._current_image and hasattr(self._current_image, 'series_instance_uid'):
+            if self._current_image and hasattr(
+                self._current_image, "series_instance_uid"
+            ):
                 series_uid = self._current_image.series_instance_uid
                 window, level = self._rendering_service.get_window_level(series_uid)
                 self._window_slider.setValue(int(window))
                 self._level_slider.setValue(int(level))
-    
+
     def set_image(self, image: MedicalImage):
         """Set image delegando a view manager y servicios."""
         # Detectar cambio of paciente/caso for limpiar máscaras
@@ -358,87 +437,100 @@ class ImageViewer2D(QWidget):
             if self._current_patient_id is not None:  # No limpiar in la primera carga
                 self._overlay_service.clear_all_overlays()
             self._current_patient_id = new_patient_id
-        
+
         self._current_image = image
 
         self.current_image_changed.emit(image)
 
         self._rendering_service.reset_zoom()
 
-        if image and hasattr(image, 'series_instance_uid'):
+        if image and hasattr(image, "series_instance_uid"):
             self._rendering_service.set_current_series(
-                image.series_instance_uid,
-                image.image_data
+                image.series_instance_uid, image.image_data
             )
-        
+
         # Delegatesr a view manager
         self._view_manager.set_image(image)
-        
+
         # Pre-calculate auto-fit zoom to avoid double rendering
-        if image and hasattr(image, 'image_data') and image.image_data is not None:
+        if image and hasattr(image, "image_data") and image.image_data is not None:
             self._pre_calculate_auto_fit(image)
-        
-        series_uid = image.series_instance_uid if image and hasattr(image, 'series_instance_uid') else None
-        
+
+        series_uid = (
+            image.series_instance_uid
+            if image and hasattr(image, "series_instance_uid")
+            else None
+        )
+
         self._canvas_manager.update_display(series_uid)
-        
+
         self._update_controls_for_active_view()
         self._update_window_level_sliders()
-        
+        self._update_histogram()
+
         self._update_panel_segmentations()
-        
-    
+
     def _extract_patient_id(self, image: MedicalImage) -> Optional[str]:
         """Extrae un identificador único of the paciente/caso."""
         if not image:
             return None
-        
+
         patient_id = None
-        
+
         # 1. Si tiene patient_id directo
-        if hasattr(image, 'patient_id'):
+        if hasattr(image, "patient_id"):
             patient_id = image.patient_id
-        
+
         # 2. Si tiene metadata DICOM
-        elif hasattr(image, 'dicom_metadata') and image.dicom_metadata:
-            patient_id = image.dicom_metadata.get('PatientID') or image.dicom_metadata.get('patient_id')
-        
+        elif hasattr(image, "dicom_metadata") and image.dicom_metadata:
+            patient_id = image.dicom_metadata.get(
+                "PatientID"
+            ) or image.dicom_metadata.get("patient_id")
+
         # 3. Extraer of series_instance_uid (primeros caracteres suelin ser of the paciente)
-        elif hasattr(image, 'series_instance_uid') and image.series_instance_uid:
+        elif hasattr(image, "series_instance_uid") and image.series_instance_uid:
             patient_id = image.series_instance_uid[:20]
-        
+
         # 4. Usar study_instance_uid si existe
-        elif hasattr(image, 'study_instance_uid') and image.study_instance_uid:
+        elif hasattr(image, "study_instance_uid") and image.study_instance_uid:
             patient_id = image.study_instance_uid[:20]
-        
+
         # 5. Fallback: usar metadata disponible
-        elif hasattr(image, 'metadata') and isinstance(image.metadata, dict):
-            patient_id = (image.metadata.get('PatientID') or 
-                         image.metadata.get('patient_id') or
-                         image.metadata.get('StudyInstanceUID', ''))[:20]
-        
+        elif hasattr(image, "metadata") and isinstance(image.metadata, dict):
+            patient_id = (
+                image.metadata.get("PatientID")
+                or image.metadata.get("patient_id")
+                or image.metadata.get("StudyInstanceUID", "")
+            )[:20]
+
         return patient_id
-    
+
     def _change_layout(self, layout_text: str):
         """Cambiar layout delegando a view manager."""
         mode = "single" if "Single" in layout_text else "quad"
         self._canvas_manager.set_layout_mode(mode)
-        self._layout_mode = mode # Keep local state for now or remove if possible
+        self._layout_mode = mode  # Keep local state for now or remove if possible
 
         # Update canvas with current image
         if self._current_image:
             self._view_manager.set_image(self._current_image)
-            series_uid = self._current_image.series_instance_uid if hasattr(self._current_image, 'series_instance_uid') else None
+            series_uid = (
+                self._current_image.series_instance_uid
+                if hasattr(self._current_image, "series_instance_uid")
+                else None
+            )
             self._canvas_manager.update_display(series_uid)
 
         # Re-sync overlay
-        active_overlay_id = getattr(self, '_active_overlay_id', None)
+        active_overlay_id = getattr(self, "_active_overlay_id", None)
         if active_overlay_id:
             self._sync_overlay_to_all_canvas(active_overlay_id)
             self._overlay_service.set_overlay_visibility(active_overlay_id, True)
             self._update_canvas_for_plane(self._active_view_plane)
-    
-    def _on_segmentation_selection_changed(self, selection: str, source: str = "main_dropdown"):
+
+    def _on_segmentation_selection_changed(
+        self, selection: str, _source: str = "main_dropdown"
+    ):
         """
         Handle segmentation selection change from dropdown.
 
@@ -446,7 +538,9 @@ class ImageViewer2D(QWidget):
             selection: Selected segmentation name
             source: Origin of the change ("main_dropdown" or "manual_panel")
         """
-        self.logger.info(f"_on_segmentation_selection_changed called: selection='{selection}', is_3d_mode={self._is_3d_mode}, has_volume_viewer={self._volume_viewer is not None}")
+        self.logger.info(
+            f"_on_segmentation_selection_changed called: selection='{selection}', is_3d_mode={self._is_3d_mode}, has_volume_viewer={self._volume_viewer is not None}"
+        )
 
         if self._is_3d_mode and self._volume_viewer:
             # Map display name to actual overlay ID
@@ -456,142 +550,131 @@ class ImageViewer2D(QWidget):
             return
 
         if selection == "None":
-            all_overlay_ids = self._overlay_service.get_all_overlay_ids()
-            for overlay_id in all_overlay_ids:
-                self._overlay_service.set_overlay_visibility(overlay_id, False)
-            # Reset active overlay
+            # Hide every overlay — "None" means nothing displayed
+            for oid in self._overlay_service.get_all_overlay_ids():
+                self._overlay_service.set_overlay_visibility(oid, False)
             self._active_overlay_id = None
             self._active_segmentation_name = None
         else:
-            # Extract base name from dropdown text (remove type and confidence)
             base_name = selection.split(" (")[0].strip()
-            
             all_overlay_ids = self._overlay_service.get_all_overlay_ids()
-            for overlay_id in all_overlay_ids:
-                self._overlay_service.set_overlay_visibility(overlay_id, False)
-            
-            overlay_index = 0  # Default to first overlay
-            
+
+            overlay_index = 0
             if "_Region_" in base_name:
-                # Extract region number from "filename_Region_N" format
                 try:
                     region_num = int(base_name.split("_Region_")[-1])
-                    overlay_index = region_num - 1  # Convert to 0-based index
-                    base_name = base_name.split("_Region_")[0]  # Get original filename
+                    overlay_index = region_num - 1
+                    base_name = base_name.split("_Region_")[0]
                 except (ValueError, IndexError):
                     pass
             elif base_name.count("_") >= 2:
                 parts = base_name.split("_")
                 if len(parts) >= 3:
                     possible_region = parts[-1]
-                    if possible_region in ['PZ', 'TZ', 'WG']:  # Common region abbreviations
-                        # Try to map region to overlay index
-                        if possible_region == 'TZ':
-                            overlay_index = 0  # TZ is typically label 1, first overlay
-                        elif possible_region == 'PZ':
-                            overlay_index = 1  # PZ is typically label 2, second overlay
-                        base_name = "_".join(parts[:-1])  # Get filename without region suffix
-            
-            # Match base name with overlay IDs that have format "auto_mask_{name}_{index}"
-            target_overlay_id = f"auto_mask_{base_name}_{overlay_index}"
+                    if possible_region in ("PZ", "TZ", "WG"):
+                        overlay_index = 0 if possible_region == "TZ" else 1
+                        base_name = "_".join(parts[:-1])
 
-            found = False
+            target_overlay_id = f"auto_mask_{base_name}_{overlay_index}"
             active_overlay = None
+
+            # Exact match first
             for overlay_id in all_overlay_ids:
                 if overlay_id == target_overlay_id:
-                    # Determine visibility based on source
-                    should_be_visible = self._determine_segmentation_visibility(source)
-
-                    self._overlay_service.set_overlay_visibility(overlay_id, should_be_visible)
                     active_overlay = overlay_id
-                    found = True
                     break
 
-            if not found:
-                # Fallback: try partial matching if exact match fails
+            # Partial match fallback
+            if not active_overlay:
                 for overlay_id in all_overlay_ids:
                     if base_name in overlay_id:
-                        # Determine visibility based on source
-                        should_be_visible = self._determine_segmentation_visibility(source)
-
-                        self._overlay_service.set_overlay_visibility(overlay_id, should_be_visible)
                         active_overlay = overlay_id
                         break
 
-            # Save active overlay ID
             if active_overlay:
                 self._active_overlay_id = active_overlay
                 self._active_segmentation_name = selection
-        
+                # Exclusive mode: show only the selected overlay, hide all others.
+                # (The panel's 👁️ button can independently enable multiple overlays.)
+                for oid in all_overlay_ids:
+                    self._overlay_service.set_overlay_visibility(
+                        oid, oid == active_overlay
+                    )
+
         self._canvas_manager.refresh_visuals()
 
         self._update_canvas_for_plane(self._active_view_plane)
 
         # Sync manual panel selector when main dropdown changes
-        if hasattr(self, '_manual_panel') and self._manual_panel:
+        if hasattr(self, "_manual_panel") and self._manual_panel:
             self._manual_panel.sync_with_image_viewer_segmentation(selection)
- 
+
         self.segmentation_selection_changed.emit(selection)
-    
+
     def _on_slice_changed(self, value: int):
         """Slice change - only affects active view."""
         if self._view_manager.set_slice_index(self._active_view_plane, value):
             if self._overlay_service:
-                self._overlay_service.set_current_slice_index(value, self._active_view_plane)
+                self._overlay_service.set_current_slice_index(
+                    value, self._active_view_plane
+                )
                 self._overlay_service.set_current_orientation(self._active_view_plane)
- 
+
             self._update_canvas_for_plane(self._active_view_plane)
             self._slice_info_label.setText(f"{value}/{self._slice_slider.maximum()}")
             self.slice_changed.emit(value)
-    
+            self._update_histogram()
+
     def _on_plane_changed(self, plane_text: str):
         """Active plane change."""
         plane_map = {"Axial": "axial", "Sagittal": "sagittal", "Coronal": "coronal"}
         plane = plane_map.get(plane_text, "axial")
-        
+
         if plane != self._active_view_plane:
             if self._overlay_service:
                 self._overlay_service.set_current_orientation(plane)
-            
+
             self._update_active_view(plane)
             self._update_controls_for_active_view()
-            
+            self._update_histogram()
+
             self.view_changed.emit(plane)
-    
+
     def _on_window_level_changed(self):
         """Window/level change - only affects active view."""
         window = float(self._window_slider.value())
         level = float(self._level_slider.value())
-        
+
         series_uid = None
-        if self._current_image and hasattr(self._current_image, 'series_instance_uid'):
+        if self._current_image and hasattr(self._current_image, "series_instance_uid"):
             series_uid = self._current_image.series_instance_uid
-        
+
         self._rendering_service.set_window_level(window, level, series_uid)
-        
+
         self._update_canvas_for_plane(self._active_view_plane)
-    
+        self._update_histogram()
+
     def _on_zoom_changed(self, value: int):
         """Zoom change via slider."""
         # Mark zoom as manual to avoid auto-fit
         self._manual_zoom_active = True
-        
+
         zoom_factor = value / 100.0  # Convert 25-500 range to 0.25-5.0
         self._apply_zoom(zoom_factor)
-        
+
         from PyQt6.QtCore import QTimer
-        QTimer.singleShot(100, lambda: setattr(self, '_manual_zoom_active', False))
-    
-    
+
+        QTimer.singleShot(100, lambda: setattr(self, "_manual_zoom_active", False))
+
     def _fit_to_view(self):
         """Fit image to canvas size."""
         if not self._current_image:
             return
-        
+
         canvas = self._get_active_canvas()
         if not canvas or canvas._current_image_data is None:
             return
-        
+
         # Use parent container size for consistent calculation
         parent_widget = canvas.parent()
         if parent_widget:
@@ -599,32 +682,32 @@ class ImageViewer2D(QWidget):
             margin = 40
             canvas_size = QSize(
                 max(300, available_size.width() - margin),
-                max(200, available_size.height() - margin)
+                max(200, available_size.height() - margin),
             )
         else:
             canvas_size = QSize(800, 600)
- 
+
         image_shape = canvas._current_image_data.shape
- 
+
         zoom_x = canvas_size.width() / image_shape[1]
         zoom_y = canvas_size.height() / image_shape[0]
         optimal_zoom = min(zoom_x, zoom_y) * 0.9  # 90% to leave some margin
-        
+
         # Clamp zoom to valid range
         optimal_zoom = max(0.25, min(5.0, optimal_zoom))
- 
+
         self._apply_zoom(optimal_zoom)
- 
+
         self._zoom_slider.blockSignals(True)
         self._zoom_slider.setValue(int(optimal_zoom * 100))
         self._zoom_slider.blockSignals(False)
-    
+
     def _apply_zoom(self, zoom_factor: float):
         """Apply zoom factor to rendering service."""
         self._rendering_service.set_zoom_factor(zoom_factor)
-        
+
         self._zoom_label.setText(f"{int(zoom_factor * 100)}%")
-        
+
         if self._layout_mode == "single":
             self._update_canvas_for_plane(self._active_view_plane)
         else:  # quad view
@@ -645,7 +728,7 @@ class ImageViewer2D(QWidget):
                 margin = 40
                 canvas_size = QSize(
                     max(300, available_size.width() - margin),
-                    max(200, available_size.height() - margin)
+                    max(200, available_size.height() - margin),
                 )
             else:
                 canvas_size = QSize(800, 600)
@@ -654,183 +737,116 @@ class ImageViewer2D(QWidget):
             if len(image.image_data.shape) >= 2:
                 height, width = image.image_data.shape[:2]
                 original_size = QSize(width, height)
-                
+
                 # Get corrected size from service
-                series_uid = image.series_instance_uid if hasattr(image, 'series_instance_uid') else None
-                spacing = None
-                if hasattr(image, 'spacing'):
-                    spacing = (image.spacing.x, image.spacing.y)
-                
-                corrected_size = self._rendering_service.get_corrected_image_size(
-                    original_size, 
-                    spacing, 
-                    self._active_view_plane, 
-                    series_uid
+                series_uid = (
+                    image.series_instance_uid
+                    if hasattr(image, "series_instance_uid")
+                    else None
                 )
-                
+                spacing = None
+                if hasattr(image, "spacing"):
+                    spacing = (image.spacing.x, image.spacing.y)
+
+                corrected_size = self._rendering_service.get_corrected_image_size(
+                    original_size, spacing, self._active_view_plane, series_uid
+                )
+
                 # Calculate zoom
                 zoom_x = canvas_size.width() / corrected_size.width()
                 zoom_y = canvas_size.height() / corrected_size.height()
                 optimal_zoom = min(zoom_x, zoom_y) * 0.9
-                
+
                 # Clamp
                 optimal_zoom = max(0.25, min(5.0, optimal_zoom))
-                
+
                 # Apply directly
                 self._rendering_service.set_zoom_factor(optimal_zoom)
-                
+
                 # Update slider silently
                 self._zoom_slider.blockSignals(True)
                 self._zoom_slider.setValue(int(optimal_zoom * 100))
                 self._zoom_slider.blockSignals(False)
                 self._zoom_label.setText(f"{int(optimal_zoom * 100)}%")
-                
+
         except Exception as e:
             self.logger.error(f"Error in pre-calculating auto-fit: {e}")
-    
+
     def _get_active_canvas(self) -> Optional[MedicalImageCanvas]:
         """Get the currently active canvas."""
         return self._canvas_manager.get_active_canvas()
-    
-    def _auto_fit_if_needed(self):
-        """
-        Auto-fit zoom for small or very large images.
- 
-        Consolidated solution that resolves:
-        1. Inconsistent scaling between images of different resolutions
-        2. Discrepancy between displayed zoom and visual zoom
- 
-        Implementation:
-        - Uses parent container size for consistent calculation
-        - Applies zoom directly to avoid double transformation
-        - Updates UI without triggering redundant events
-        """
-        # Do not apply auto-fit if user is manually adjusting zoom
-        if self._manual_zoom_active:
-            return
-            
-        if not self._current_image:
-            return
-        
-        canvas = self._get_active_canvas()
-        if not canvas or canvas._current_image_data is None:
-            return
-        
-        # Use parent container size for consistent calculation
-        parent_widget = canvas.parent()
-        if parent_widget:
-            available_size = parent_widget.size()
-            margin = 40
-            canvas_size = QSize(
-                max(300, available_size.width() - margin),
-                max(200, available_size.height() - margin)
-            )
-        else:
-            canvas_size = QSize(800, 600)
- 
-        image_shape = canvas._current_image_data.shape
- 
-        # Only auto-fit if canvas has reasonable size
-        if canvas_size.width() < 100 or canvas_size.height() < 100:
-            return
-        
-        image_width, image_height = image_shape[1], image_shape[0]
-        
-        current_plane = getattr(canvas, '_plane', 'axial')
-        
-        pixmap = canvas.pixmap()
-        if pixmap and not pixmap.isNull():
-            corrected_width = pixmap.width()
-            corrected_height = pixmap.height()
-        else:
-            # Fallback if no pixmap available
-            corrected_width = image_width
-            corrected_height = image_height
-        
-        # Determine if auto-fit is needed with differential zoom and smart viewport
-        needs_fit = False
-        margin_factor = 0.85  # Base factor
-        
-        aspect_ratio = corrected_width / corrected_height if corrected_height > 0 else 1.0
-        
-        # Detect extreme proportions needing special treatment
-        is_extremely_wide = aspect_ratio > 2.5   # More than 2.5x wider than tall
-        is_extremely_tall = aspect_ratio < 0.4   # More than 2.5x taller than wide
-        is_extreme_proportion = is_extremely_wide or is_extremely_tall
-        
-        if is_extreme_proportion:
-            small_threshold = 0.6   # 60% instead of 50%
-            large_threshold = 1.0   # 100% instead of 120%
-            zoom_boost = 1.4        # Additional zoom boost
-        else:
-            # Normal proportions - standard behavior
-            small_threshold = 0.5   # 50%
-            large_threshold = 1.2   # 120%
-            zoom_boost = 1.0        # No boost
-        
-        if (corrected_width < canvas_size.width() * small_threshold or 
-            corrected_height < canvas_size.height() * small_threshold):
-            needs_fit = True
-            margin_factor = 0.9 * zoom_boost  # Apply boost for extreme proportions
-        
-        elif (corrected_width > canvas_size.width() * large_threshold or 
-              corrected_height > canvas_size.height() * large_threshold):
-            needs_fit = True
-            margin_factor = 0.85  # Standard margin for zoom out
-        
-        if needs_fit:
-            zoom_x = canvas_size.width() / corrected_width
-            zoom_y = canvas_size.height() / corrected_height
- 
-            if is_extreme_proportion:
-                if is_extremely_wide:
-                    optimal_zoom = zoom_x * margin_factor
-                elif is_extremely_tall:
-                    optimal_zoom = zoom_y * margin_factor
-            else:
-                # Standard behavior: use the most restrictive dimension
-                optimal_zoom = min(zoom_x, zoom_y) * margin_factor
- 
-            # Clamp to reasonable range with boost for extreme proportions
-            max_zoom = 5.0 if is_extreme_proportion else 4.0
-            optimal_zoom = max(0.5, min(max_zoom, optimal_zoom))
- 
-            self._apply_zoom(optimal_zoom)
 
-            self._zoom_slider.blockSignals(True)
-            self._zoom_slider.setValue(int(optimal_zoom * 100))
-            self._zoom_slider.blockSignals(False)
-    
-    
     def _update_window_level_sliders(self):
         """Update sliders of W/L with valores específicos of la secuencia actual."""
-        if not self._current_image or not hasattr(self._current_image, 'series_instance_uid'):
+        if not self._current_image or not hasattr(
+            self._current_image, "series_instance_uid"
+        ):
             return
-        
+
         series_uid = self._current_image.series_instance_uid
         window, level = self._rendering_service.get_window_level(series_uid)
-        
+
         self._window_slider.blockSignals(True)
         self._level_slider.blockSignals(True)
-        
+
         self._window_slider.setValue(int(window))
         self._level_slider.setValue(int(level))
-        
+
         self._window_slider.blockSignals(False)
         self._level_slider.blockSignals(False)
-        
-    
-    def _update_pixel_info(self, x: int, y: int, intensity: float, plane: str):
-        """Update información of pixel in the label inferior."""
-        if plane == self._active_view_plane:
-            physical_x = x * 0.5  # Placeholder
-            physical_y = y * 0.5  # Placeholder
-            hu_value = intensity  # Placeholder
-            
-            self._pixel_info_label.setText(
-                f"Pixel: ({x}, {y}) | Physical: ({physical_x:.1f}, {physical_y:.1f}) mm | Value: {hu_value:.0f} HU"
+
+    def _update_histogram(self) -> None:
+        """Push current slice + W/L data to the histogram widget in Quad View."""
+        try:
+            hist_widget = self._canvas_manager.get_histogram_widget()
+            if not hist_widget or not self._current_image:
+                return
+
+            slice_data_dict = self._view_manager.get_slice_data_for_plane(
+                self._active_view_plane
             )
-    
+            if not slice_data_dict:
+                return
+
+            series_uid = getattr(self._current_image, "series_instance_uid", None)
+            window, level = self._rendering_service.get_window_level(series_uid)
+            slice_index = self._view_manager.get_slice_index(self._active_view_plane)
+
+            hist_widget.update_slice(
+                slice_data=slice_data_dict["slice_data"],
+                window=window,
+                level=level,
+                plane=self._active_view_plane,
+                slice_index=slice_index,
+            )
+        except Exception as e:
+            self.logger.debug(f"Histogram update skipped: {e}")
+
+    def _update_pixel_info(self, x: int, y: int, intensity: float, plane: str):
+        """Update pixel information label using PixelInformationService."""
+        if plane != self._active_view_plane:
+            return
+
+        spacing_x, spacing_y, spacing_z = 1.0, 1.0, 1.0
+        if self._current_image and hasattr(self._current_image, "spacing"):
+            spacing_x = self._current_image.spacing.x
+            spacing_y = self._current_image.spacing.y
+            spacing_z = self._current_image.spacing.z
+
+        slice_index = self._view_manager.get_slice_index(plane)
+
+        pixel_info = self._pixel_info_service.compute(
+            pixel_x=x,
+            pixel_y=y,
+            slice_index=slice_index,
+            plane=plane,
+            spacing_x=spacing_x,
+            spacing_y=spacing_y,
+            spacing_z=spacing_z,
+            intensity=intensity,
+        )
+        self._pixel_info_label.setText(pixel_info.format_label())
+
     def _handle_slice_navigation(self, direction: str, plane: str):
         """Handlesr navegación of slices y zoom."""
         if plane == self._active_view_plane:
@@ -847,26 +863,28 @@ class ImageViewer2D(QWidget):
                 current_index = self._view_manager.get_slice_index(plane)
                 self._slice_slider.setValue(current_index)
                 self._update_controls_for_active_view()
-    
+
     def _update_canvas_for_plane(self, plane: str):
         """Update canvas específico."""
         series_uid = None
-        if self._current_image and hasattr(self._current_image, 'series_instance_uid'):
+        if self._current_image and hasattr(self._current_image, "series_instance_uid"):
             series_uid = self._current_image.series_instance_uid
-            
+
         self._canvas_manager.update_canvas(plane, series_uid)
-    
+
     # API of compatibilidad (mantener interfaz original)
     def get_current_slice_index(self) -> int:
         return self._view_manager.get_active_slice_index()
-    
+
     def get_current_plane(self) -> str:
         return self._view_manager.get_active_view_plane()
-    
-    def add_segmentation_overlay(self, overlay_data: np.ndarray, overlay_id: str, color: Tuple[int, int, int]):
+
+    def add_segmentation_overlay(
+        self, overlay_data: np.ndarray, overlay_id: str, color: Tuple[int, int, int]
+    ):
         """API of compatibilidad for overlays."""
         self._overlay_manager.add_overlay_from_data(overlay_data, overlay_id, color)
-    
+
     def remove_segmentation_overlay(self, overlay_id: str):
         """API of compatibilidad for remover overlays."""
         self._overlay_manager.remove_segmentation_overlay(overlay_id)
@@ -882,28 +900,28 @@ class ImageViewer2D(QWidget):
     def _toggle_view_mode(self) -> None:
         """Toggle between 2D and 3D view modes."""
         self._is_3d_mode = not self._is_3d_mode
-        
+
         if self._is_3d_mode:
             self._switch_to_3d_view()
         else:
             self._switch_to_2d_view()
-    
+
     def _switch_to_3d_view(self) -> None:
         """Switch to 3D volume viewer mode."""
         try:
             self._view_mode_button.setText("2D View")
-            
+
             if self._volume_viewer is None:
                 # CRITICAL: Pass parent to prevent ghost window
                 self._volume_viewer = VolumeViewer3D(parent=self)
                 self._volume_viewer.hide()  # Initially hidden
                 layout = self.layout()
                 layout.addWidget(self._volume_viewer)
-                
+
             self._viewer_container.hide()
             self._bottom_controls_frame.hide()
             self._pixel_info_label.hide()
-            
+
             self._volume_viewer.show()
 
             if self._current_image:
@@ -911,7 +929,7 @@ class ImageViewer2D(QWidget):
 
                 # CRITICAL FIX: Force volume load BEFORE transferring masks
                 # This ensures _vtk_image_data exists so masks can be resampled correctly
-                if hasattr(self._volume_viewer, '_load_volume_data'):
+                if hasattr(self._volume_viewer, "_load_volume_data"):
                     self._volume_viewer._load_volume_data()
 
             # Transfer all segmentation masks from overlay service to 3D viewer
@@ -920,23 +938,25 @@ class ImageViewer2D(QWidget):
             current_selection = self._segmentation_selector.currentText()
             if current_selection and current_selection != "None":
                 actual_overlay_id = self._resolve_overlay_id_for_3d(current_selection)
-                self.logger.info(f"Mostrando máscara in 3D: '{current_selection}' → '{actual_overlay_id}'")
+                self.logger.info(
+                    f"Mostrando máscara in 3D: '{current_selection}' → '{actual_overlay_id}'"
+                )
                 self._volume_viewer.show_segmentation_mask(actual_overlay_id)
 
             self.logger.info("Switched to 3D view mode")
-            
+
         except Exception as e:
             self.logger.error(f"Failed to switch to 3D view: {e}")
             # Revert button state on error
             self._is_3d_mode = False
             self._view_mode_button.setChecked(False)
             self._view_mode_button.setText("3D View")
-    
+
     def _switch_to_2d_view(self) -> None:
         """Switch back to 2D viewer mode."""
         try:
             self._view_mode_button.setText("3D View")
-            active_overlay_id = getattr(self, '_active_overlay_id', None)
+            active_overlay_id = getattr(self, "_active_overlay_id", None)
 
             if self._volume_viewer:
                 self._volume_viewer.hide()
@@ -982,35 +1002,45 @@ class ImageViewer2D(QWidget):
 
                 # Look for overlay ID matching this pattern
                 for overlay_id in all_overlay_ids:
-                    if filename_base in overlay_id and overlay_id.endswith(f"_{region_index}"):
+                    if filename_base in overlay_id and overlay_id.endswith(
+                        f"_{region_index}"
+                    ):
                         self.logger.debug(f"Resolved '{display_name}' → '{overlay_id}'")
                         return overlay_id
 
         # Fallback: direct lookup (for single-value masks)
         for overlay_id in all_overlay_ids:
             if base_name in overlay_id:
-                self.logger.debug(f"Resolved '{display_name}' → '{overlay_id}' (fallback)")
+                self.logger.debug(
+                    f"Resolved '{display_name}' → '{overlay_id}' (fallback)"
+                )
                 return overlay_id
 
         potential_id = f"auto_mask_{base_name}_0"
         if potential_id in all_overlay_ids:
             return potential_id
 
-        self.logger.error(f"Could not resolve '{display_name}' to overlay ID. Available: {all_overlay_ids}")
+        self.logger.error(
+            f"Could not resolve '{display_name}' to overlay ID. Available: {all_overlay_ids}"
+        )
         return display_name  # Return as-is if can't resolve
 
     def _transfer_masks_to_3d_viewer(self):
         """Transfer all segmentation masks from overlay service to 3D viewer."""
         try:
             if not self._volume_viewer or not self._overlay_service:
-                self.logger.error(f"Cannot transfer masks: viewer={self._volume_viewer is not None}, service={self._overlay_service is not None}")
+                self.logger.error(
+                    f"Cannot transfer masks: viewer={self._volume_viewer is not None}, service={self._overlay_service is not None}"
+                )
                 return
 
             self._volume_viewer.clear_all_segmentation_masks()
 
             all_overlay_ids = self._overlay_service.get_all_overlay_ids()
 
-            self.logger.info(f"Found {len(all_overlay_ids) if all_overlay_ids else 0} overlay IDs to transfer: {all_overlay_ids}")
+            self.logger.info(
+                f"Found {len(all_overlay_ids) if all_overlay_ids else 0} overlay IDs to transfer: {all_overlay_ids}"
+            )
 
             if not all_overlay_ids:
                 self.logger.warning("No masks to transfer to 3D viewer")
@@ -1025,11 +1055,13 @@ class ImageViewer2D(QWidget):
                     self.logger.error(f"No mask data for overlay_id: {overlay_id}")
                     continue
 
-                self.logger.info(f"Mask '{overlay_id}': shape={mask_3d.shape}, dtype={mask_3d.dtype}, non-zero={np.count_nonzero(mask_3d)}")
+                self.logger.info(
+                    f"Mask '{overlay_id}': shape={mask_3d.shape}, dtype={mask_3d.dtype}, non-zero={np.count_nonzero(mask_3d)}"
+                )
 
                 color = self._overlay_service.get_overlay_color(overlay_id)
 
-                if hasattr(color, 'red'):
+                if hasattr(color, "red"):
                     color_tuple = (color.red(), color.green(), color.blue())
                     self.logger.debug(f"Color for '{overlay_id}': RGB({color_tuple})")
                 else:
@@ -1040,67 +1072,74 @@ class ImageViewer2D(QWidget):
                     mask_id=overlay_id,
                     mask_3d=mask_3d,
                     color=color_tuple,
-                    region_type=overlay_id
+                    region_type=overlay_id,
                 )
 
                 transferred_count += 1
                 self.logger.info(f"Transferred mask '{overlay_id}' to 3D viewer")
 
-            self.logger.info(f"Successfully transferred {transferred_count}/{len(all_overlay_ids)} masks to 3D viewer")
+            self.logger.info(
+                f"Successfully transferred {transferred_count}/{len(all_overlay_ids)} masks to 3D viewer"
+            )
 
         except Exception as e:
-            self.logger.error(f"Error transferring masks to 3D viewer: {e}", exc_info=True)
-        
+            self.logger.error(
+                f"Error transferring masks to 3D viewer: {e}", exc_info=True
+            )
+
         if self._cursor_sync_enabled:
-            self._cursor_sync_button.setStyleSheet("QPushButton { background-color: #4A90E2; color: white; }")
+            self._cursor_sync_button.setStyleSheet(
+                "QPushButton { background-color: #4A90E2; color: white; }"
+            )
         else:
             self._cursor_sync_button.setStyleSheet("")
-        
-    
+
     def _on_cursor_moved(self, source_plane: str, position: QPointF):
         """Handle cursor movement from any canvas for synchronization."""
         if not self._cursor_sync_enabled or self._layout_mode != "quad":
             return
-        
+
         canvases_map = {
             "axial": self._canvas_manager.get_canvas("axial"),
-            "sagittal": self._canvas_manager.get_canvas("sagittal"), 
-            "coronal": self._canvas_manager.get_canvas("coronal")
+            "sagittal": self._canvas_manager.get_canvas("sagittal"),
+            "coronal": self._canvas_manager.get_canvas("coronal"),
         }
-        
+
         for plane, canvas in canvases_map.items():
             if plane != source_plane:
                 canvas.update_cross_hair_position(position)
-    
+
     def _update_cursor_sync_visibility(self):
         """Update visibility of cursor sync button based on layout mode."""
         # Only show in quad view
-        is_quad_view = (self._layout_mode == "quad")
+        is_quad_view = self._layout_mode == "quad"
         self._cursor_sync_button.setVisible(is_quad_view)
 
     def _toggle_cursor_sync(self):
         """Toggle cursor synchronization across views."""
         self._cursor_sync_enabled = self._cursor_sync_button.isChecked()
-        
+
         canvases = self._canvas_manager.get_all_canvases()
         for canvas in canvases:
-            if hasattr(canvas, 'set_cursor_sync_enabled'):
+            if hasattr(canvas, "set_cursor_sync_enabled"):
                 canvas.set_cursor_sync_enabled(self._cursor_sync_enabled)
-        
+
         if self._cursor_sync_enabled:
-            self._cursor_sync_button.setStyleSheet("QPushButton { background-color: #4A90E2; color: white; }")
+            self._cursor_sync_button.setStyleSheet(
+                "QPushButton { background-color: #4A90E2; color: white; }"
+            )
         else:
             self._cursor_sync_button.setStyleSheet("")
- 
+
     def get_rendering_service(self) -> ImageRenderingService:
         return self._rendering_service
-    
+
     def get_overlay_service(self) -> SegmentationOverlayService:
         return self._overlay_service
-    
+
     def get_view_manager(self) -> MultiViewManagerService:
         return self._view_manager
-    
+
     # Methods to connect with ManualEditingPanel
     def set_measurement_mode(self, mode: str) -> None:
         """Sets measurement mode."""
@@ -1111,7 +1150,7 @@ class ImageViewer2D(QWidget):
         else:
             self.set_tool("window_level")
         self.logger.info(f"Measurement mode set to: {mode}")
-    
+
     def set_segmentation_mode(self, mode: str, brush_size: int = 5) -> None:
         """Sets segmentation tool mode."""
         if mode:
@@ -1122,49 +1161,52 @@ class ImageViewer2D(QWidget):
         else:
             self.set_tool("window_level")
         self.logger.info(f"Segmentation mode set to: {mode} (brush size: {brush_size})")
-    
+
     def update_segmentation_brush_size(self, size: int) -> None:
         """Updates brush size for segmentation tools."""
         if isinstance(self._active_tool, SegmentationTool):
             self._active_tool.set_brush_size(size)
         self.logger.info(f"Segmentation brush size updated to: {size}")
-    
+
     def clear_measurements(self) -> None:
         """Clears all measurements from all canvases."""
-        if isinstance(self._tools.get('measure'), MeasurementTool):
-            self._tools['measure'].clear_measurements()
+        if isinstance(self._tools.get("measure"), MeasurementTool):
+            self._tools["measure"].clear_measurements()
         self.logger.info("All measurements cleared")
- 
+
     def clear_segmentations(self) -> None:
         """
         Clears only segmentation edits (user-added paintings).
- 
+
         This restores masks to their original state, removing only
         modifications made with brush, eraser, fill, etc. Original masks
         loaded from files are preserved.
         """
         try:
             # Delegates clearing to the manual panel which controls history and original state
-            if hasattr(self, '_manual_panel') and self._manual_panel:
+            if hasattr(self, "_manual_panel") and self._manual_panel:
                 success = self._manual_panel.clear_user_edits_only()
                 if success:
                     self.logger.info("User segmentation edits cleared successfully")
                 else:
                     self.logger.error("Could not clear user edits properly")
             else:
-                self.logger.error("No manual panel available - cannot safely clear only user edits")
- 
+                self.logger.error(
+                    "No manual panel available - cannot safely clear only user edits"
+                )
+
         except Exception as e:
             self.logger.error(f"Error clearing segmentation edits: {e}")
             import traceback
+
             self.logger.debug(f"Traceback: {traceback.format_exc()}")
- 
+
     def highlight_measurement(self, measurement_data: dict) -> None:
         """Highlights a specific measurement on the active canvas."""
         active_canvas = self._get_active_canvas()
         if active_canvas:
             active_canvas.highlight_measurement(measurement_data)
- 
+
     # Additional methods for connectivity with Manual Editing Panel
     def _on_segmentation_tool_changed(self, tool_name: str) -> None:
         """Handle segmentation tool change from manual editing panel."""
@@ -1180,7 +1222,7 @@ class ImageViewer2D(QWidget):
                 self.logger.info("Segmentation tools deactivated")
         except Exception as e:
             self.logger.error(f"Error handling segmentation tool change: {e}")
- 
+
     def _on_brush_size_changed(self, size: int) -> None:
         """Handle brush size change from manual editing panel."""
         try:
@@ -1188,15 +1230,18 @@ class ImageViewer2D(QWidget):
             self.update_segmentation_brush_size(size)
         except Exception as e:
             self.logger.error(f"Error handling brush size change: {e}")
- 
+
     def set_active_segmentation_tool(self, tool_name: str) -> None:
         """Set the active segmentation tool."""
         try:
             if tool_name in ["brush", "eraser", "fill"]:
                 self._segmentation_mode = tool_name
-                if not hasattr(self, '_segmentation_brush_size') or self._segmentation_brush_size <= 0:
+                if (
+                    not hasattr(self, "_segmentation_brush_size")
+                    or self._segmentation_brush_size <= 0
+                ):
                     self._segmentation_brush_size = 5
- 
+
                 self.set_segmentation_mode(tool_name, self._segmentation_brush_size)
                 self.logger.info(f"Active segmentation tool set to: {tool_name}")
             else:
@@ -1205,164 +1250,197 @@ class ImageViewer2D(QWidget):
                 self.logger.info("Segmentation tool deactivated")
         except Exception as e:
             self.logger.error(f"Error setting active segmentation tool: {e}")
- 
+
     def get_active_segmentation_tool(self) -> str:
         """Get the currently active segmentation tool."""
-        return getattr(self, '_segmentation_mode', "")
- 
+        return getattr(self, "_segmentation_mode", "")
+
     def connect_manual_editing_panel(self, manual_panel) -> None:
         """
         Connect this image viewer to a manual editing panel.
- 
+
         Args:
             manual_panel: The ManualEditingPanel instance to connect
         """
         try:
             manual_panel.connect_to_image_viewer(self)
- 
+
             # Connect active segmentation changes from panel
-            manual_panel.active_segmentation_changed.connect(self._on_active_segmentation_changed)
- 
+            manual_panel.active_segmentation_changed.connect(
+                self._on_active_segmentation_changed
+            )
+
             # Connect slice changes to update panel metrics
             self.slice_changed.connect(manual_panel._on_slice_changed_from_viewer)
- 
+
             # Store reference for overlay updates
             self._manual_panel = manual_panel
- 
+
             self.measurement_mode_changed = manual_panel.measurement_mode_changed
             self.segmentation_tool_changed = manual_panel.segmentation_tool_changed
- 
+
             self._update_panel_segmentations()
- 
- 
+
         except Exception as e:
             self.logger.error(f"Error connecting manual editing panel: {e}")
- 
+
     def _update_panel_segmentations(self) -> None:
         """
         Updates the segmentation dropdown in the manual panel.
         """
         try:
             self.logger.debug("_UPDATE_PANEL_SEGMENTATIONS called")
-            if not hasattr(self, '_manual_panel') or not self._manual_panel:
+            if not hasattr(self, "_manual_panel") or not self._manual_panel:
                 self.logger.warning(f"No manual panel available")
                 return
- 
+
             # SOLUTION: Use overlay service directly from the active canvas
             available_overlays = []
             active_canvas = self._get_active_canvas()
- 
-            if active_canvas and hasattr(active_canvas, '_overlay_service') and active_canvas._overlay_service:
+
+            if (
+                active_canvas
+                and hasattr(active_canvas, "_overlay_service")
+                and active_canvas._overlay_service
+            ):
                 canvas_overlay_service = active_canvas._overlay_service
                 available_overlays = canvas_overlay_service.get_all_overlay_ids()
- 
+
                 self._overlay_service = canvas_overlay_service
-                self.logger.debug(f"Unified overlay service with canvas. Available overlays: {available_overlays}")
- 
+                self.logger.debug(
+                    f"Unified overlay service with canvas. Available overlays: {available_overlays}"
+                )
+
                 if not available_overlays:
-                    self.logger.debug("Canvas overlay service empty - searching alternative mask system")
+                    self.logger.debug(
+                        "Canvas overlay service empty - searching alternative mask system"
+                    )
                     alternative_overlays = self._find_real_masks_from_debug_system()
                     if alternative_overlays:
                         available_overlays = alternative_overlays
-                        self.logger.debug(f"Found {len(available_overlays)} masks in alternative system: {available_overlays}")
+                        self.logger.debug(
+                            f"Found {len(available_overlays)} masks in alternative system: {available_overlays}"
+                        )
             else:
                 self.logger.warning(f"No canvas overlay service available")
- 
+
             if available_overlays:
                 segmentations = []
                 for overlay_id in available_overlays:
                     if "PZ_TZ" in overlay_id:
                         if "_0" in overlay_id:
-                            display_name = overlay_id.replace("auto_mask_", "").replace("_0", "") + "_Region_1"
+                            display_name = (
+                                overlay_id.replace("auto_mask_", "").replace("_0", "")
+                                + "_Region_1"
+                            )
                         elif "_1" in overlay_id:
-                            display_name = overlay_id.replace("auto_mask_", "").replace("_1", "") + "_Region_2"
+                            display_name = (
+                                overlay_id.replace("auto_mask_", "").replace("_1", "")
+                                + "_Region_2"
+                            )
                         else:
                             display_name = overlay_id.replace("auto_mask_", "")
                     else:
-                        display_name = overlay_id.replace("auto_mask_", "").replace("_0", "").replace("_1", "")
- 
-                    segmentations.append({
-                        'name': display_name,
-                        'overlay_id': overlay_id,
-                        'type': 'real_detected',
-                        'confidence': 1.0
-                    })
- 
-                self.logger.info(f"Created {len(segmentations)} segmentations for panel")
- 
+                        display_name = (
+                            overlay_id.replace("auto_mask_", "")
+                            .replace("_0", "")
+                            .replace("_1", "")
+                        )
+
+                    segmentations.append(
+                        {
+                            "name": display_name,
+                            "overlay_id": overlay_id,
+                            "type": "real_detected",
+                            "confidence": 1.0,
+                        }
+                    )
+
+                self.logger.info(
+                    f"Created {len(segmentations)} segmentations for panel"
+                )
+
                 # FORCE direct population without conflicting method
                 self._manual_panel._segmentation_selector.clear()
                 # Always add "None" as first option
                 self._manual_panel._segmentation_selector.addItem("None")
- 
+
                 if segmentations:
                     for seg in segmentations:
-                        self._manual_panel._segmentation_selector.addItem(seg['name'])
+                        self._manual_panel._segmentation_selector.addItem(seg["name"])
                         self._manual_panel._segmentation_selector.setItemData(
                             self._manual_panel._segmentation_selector.count() - 1, seg
                         )
- 
+
                     # Default to "None" selection (index 0) - no automatic selection
                     self._manual_panel._segmentation_selector.setCurrentIndex(0)
-                    self.logger.info(f"Loaded {len(segmentations)} segmentations with 'None' selected by default")
- 
+                    self.logger.info(
+                        f"Loaded {len(segmentations)} segmentations with 'None' selected by default"
+                    )
+
                     self._manual_panel._on_segmentation_selection_changed("None")
- 
+
                     # Also sync the main dropdown to "None"
                     self._sync_main_dropdown_selection("None")
                 else:
-                    self._manual_panel._segmentation_selector.addItem("No segmentation loaded")
- 
-                self.logger.info(f"Dropdown update completed with {len(segmentations)} masks")
+                    self._manual_panel._segmentation_selector.addItem(
+                        "No segmentation loaded"
+                    )
+
+                self.logger.info(
+                    f"Dropdown update completed with {len(segmentations)} masks"
+                )
             else:
                 self.logger.debug("No overlays available to update panel")
- 
+
         except Exception as e:
             self.logger.error(f"Error updating panel segmentations: {e}")
- 
+
     def _find_real_masks_from_debug_system(self) -> List[str]:
         """
         Searches for real masks from the system that detects them automatically.
- 
+
         Returns:
             List of real overlay IDs found
         """
         try:
             # DEBUG logs show that masks are being detected
             # We will use the same system that detects them
- 
+
             active_canvas = self._get_active_canvas()
-            if active_canvas and hasattr(active_canvas, '_overlay_service'):
+            if active_canvas and hasattr(active_canvas, "_overlay_service"):
                 overlay_service = active_canvas._overlay_service
-                if hasattr(overlay_service, '_overlays') and overlay_service._overlays:
+                if hasattr(overlay_service, "_overlays") and overlay_service._overlays:
                     mask_ids = list(overlay_service._overlays.keys())
-                    self.logger.debug(f"Found masks in overlay service internals: {mask_ids}")
+                    self.logger.debug(
+                        f"Found masks in overlay service internals: {mask_ids}"
+                    )
                     return mask_ids
- 
+
             main_window = self.window()
-            if main_window and hasattr(main_window, '_loaded_masks'):
-                loaded_masks = getattr(main_window, '_loaded_masks', [])
+            if main_window and hasattr(main_window, "_loaded_masks"):
+                loaded_masks = getattr(main_window, "_loaded_masks", [])
                 if loaded_masks:
                     self.logger.debug(f"Found masks in main window: {loaded_masks}")
                     return loaded_masks
- 
+
             # Logs show these specific overlays
             debug_overlays = [
                 "auto_mask_10021_mask_csPCa.nii_0",
                 "auto_mask_10021_1000021_mask_PZ_TZ.nii_0",
-                "auto_mask_10021_1000021_mask_PZ_TZ.nii_1"
+                "auto_mask_10021_1000021_mask_PZ_TZ.nii_1",
             ]
- 
+
             self.logger.debug(f"Using debug-detected overlays: {debug_overlays}")
             return debug_overlays
- 
+
         except Exception as e:
             self.logger.error(f"Error finding real masks: {e}")
             return []
- 
 
- 
-    def _on_active_segmentation_changed(self, segmentation_name: str, overlay_id: str) -> None:
+    def _on_active_segmentation_changed(
+        self, segmentation_name: str, overlay_id: str
+    ) -> None:
         """
         Handles active segmentation changes from the panel.
 
@@ -1373,29 +1451,30 @@ class ImageViewer2D(QWidget):
             overlay_id: Corresponding overlay ID
         """
         try:
-            self.logger.info(f"Active segmentation changed: {segmentation_name} → {overlay_id}")
+            self.logger.info(
+                f"Active segmentation changed: {segmentation_name} → {overlay_id}"
+            )
 
-            self._active_segmentation_name = segmentation_name if segmentation_name else None
+            self._active_segmentation_name = (
+                segmentation_name if segmentation_name else None
+            )
             self._active_overlay_id = overlay_id if overlay_id else None
 
             # Validate that the overlay exists
             if overlay_id and self._overlay_service:
                 available_overlays = self._overlay_service.get_all_overlay_ids()
                 if overlay_id not in available_overlays:
-                    self.logger.error(f"Overlay ID {overlay_id} not found in available overlays: {available_overlays}")
+                    self.logger.error(
+                        f"Overlay ID {overlay_id} not found in available overlays: {available_overlays}"
+                    )
                     # Keep the ID anyway - could be loaded later
 
             # Use OverlayManager to sync
             self._overlay_manager.set_active_overlay(overlay_id, segmentation_name)
 
             if overlay_id and self._overlay_service:
-                should_be_visible = self._get_manual_panel_visibility_state()
-
-                all_overlay_ids = self._overlay_service.get_all_overlay_ids()
-                for oid in all_overlay_ids:
-                    self._overlay_service.set_overlay_visibility(oid, False)
-
-                self._overlay_service.set_overlay_visibility(overlay_id, should_be_visible)
+                # Ensure the newly active overlay is visible (keep others as-is)
+                self._overlay_service.set_overlay_visibility(overlay_id, True)
 
                 # Also sync the main dropdown to show the same selection
                 self._sync_main_dropdown_selection(segmentation_name)
@@ -1403,143 +1482,162 @@ class ImageViewer2D(QWidget):
                 self._update_canvas_for_plane(self._active_view_plane)
 
             if self._active_overlay_id:
-                self.logger.info(f"Viewer synchronized: ready to edit '{segmentation_name}' (ID: {overlay_id})")
+                self.logger.info(
+                    f"Viewer synchronized: ready to edit '{segmentation_name}' (ID: {overlay_id})"
+                )
             else:
                 self.logger.info("🚫 Viewer synchronized: no active segmentation")
 
         except Exception as e:
             self.logger.error(f"Error handling active segmentation change: {e}")
- 
+
     def _notify_segmentation_changed(self, overlay_id: str) -> None:
         """
         Notifies the panel that segmentation has changed to update metrics.
- 
+
         Args:
             overlay_id: ID of the changed overlay
         """
         try:
             main_window = self.window()
-            if main_window and hasattr(main_window, '_ui_components'):
+            if main_window and hasattr(main_window, "_ui_components"):
                 manual_panel = None
-                if hasattr(main_window._ui_components, 'right_panel') and hasattr(main_window._ui_components.right_panel, '_panels'):
-                    manual_panel = main_window._ui_components.right_panel._panels.get('manual_editing')
- 
-                if manual_panel and hasattr(manual_panel, '_update_live_metrics'):
+                if hasattr(main_window._ui_components, "right_panel") and hasattr(
+                    main_window._ui_components.right_panel, "_panels"
+                ):
+                    manual_panel = main_window._ui_components.right_panel._panels.get(
+                        "manual_editing"
+                    )
+
+                if manual_panel and hasattr(manual_panel, "_update_live_metrics"):
                     # Only update if it is the active segmentation
                     if overlay_id == self._active_overlay_id:
                         manual_panel._update_live_metrics(overlay_id)
- 
+
         except Exception as e:
             self.logger.error(f"Could not notify segmentation change: {e}")
- 
+
     def _save_state_before_action(self, overlay_id: str) -> None:
         """
         Saves state before an action if not already saved in this session.
- 
+
         Args:
             overlay_id: ID of the overlay to be modified
         """
         try:
             # Avoid saving multiple times during the same painting session
-            if hasattr(self, '_painting_session_saved') and self._painting_session_saved:
+            if (
+                hasattr(self, "_painting_session_saved")
+                and self._painting_session_saved
+            ):
                 return
- 
+
             main_window = self.window()
-            if main_window and hasattr(main_window, '_ui_components'):
+            if main_window and hasattr(main_window, "_ui_components"):
                 manual_panel = None
-                if hasattr(main_window._ui_components, 'right_panel') and hasattr(main_window._ui_components.right_panel, '_panels'):
-                    manual_panel = main_window._ui_components.right_panel._panels.get('manual_editing')
- 
-                if manual_panel and hasattr(manual_panel, '_save_current_state_to_history'):
+                if hasattr(main_window._ui_components, "right_panel") and hasattr(
+                    main_window._ui_components.right_panel, "_panels"
+                ):
+                    manual_panel = main_window._ui_components.right_panel._panels.get(
+                        "manual_editing"
+                    )
+
+                if manual_panel and hasattr(
+                    manual_panel, "_save_current_state_to_history"
+                ):
                     # Only save if it is the active segmentation
                     if overlay_id == self._active_overlay_id:
                         manual_panel._save_current_state_to_history()
                         self._painting_session_saved = True
- 
+
         except Exception as e:
             self.logger.error(f"Could not save state before action: {e}")
- 
+
     def _find_manual_panel(self):
         """
         Searches for the manual editing panel in the application.
- 
+
         Returns:
             ManualEditingPanel instance or None
         """
         try:
             main_window = self.window()
-            if main_window and hasattr(main_window, '_ui_components'):
-                if hasattr(main_window._ui_components, 'right_panel') and hasattr(main_window._ui_components.right_panel, '_panels'):
-                    return main_window._ui_components.right_panel._panels.get('manual_editing')
+            if main_window and hasattr(main_window, "_ui_components"):
+                if hasattr(main_window._ui_components, "right_panel") and hasattr(
+                    main_window._ui_components.right_panel, "_panels"
+                ):
+                    return main_window._ui_components.right_panel._panels.get(
+                        "manual_editing"
+                    )
             return None
         except Exception as e:
             self.logger.error(f"Could not find manual panel: {e}")
             return None
- 
+
     def _get_manual_panel_visibility_state(self) -> bool:
         """
         Checks the visibility button state of the manual panel.
- 
+
         Returns:
             True if visibility button is active, False otherwise
         """
         try:
             manual_panel = None
             # Try to use stored reference first
-            if hasattr(self, '_manual_panel') and self._manual_panel:
+            if hasattr(self, "_manual_panel") and self._manual_panel:
                 manual_panel = self._manual_panel
             else:
                 # Fallback to finding it
                 manual_panel = self._find_manual_panel()
- 
-            if manual_panel and hasattr(manual_panel, '_visibility_button'):
+
+            if manual_panel and hasattr(manual_panel, "_visibility_button"):
                 return manual_panel._visibility_button.isChecked()
- 
+
             # Default to False (hidden) if panel not found or button not available
             return False
         except Exception as e:
             self.logger.error(f"Could not get manual panel visibility state: {e}")
             return False
- 
+
     def _sync_manual_panel_visibility_button(self, visible: bool) -> None:
         """
         Synchronizes the manual panel visibility button.
- 
+
         Args:
             visible: Visibility state to set
         """
         try:
             manual_panel = None
             # Try to use stored reference first
-            if hasattr(self, '_manual_panel') and self._manual_panel:
+            if hasattr(self, "_manual_panel") and self._manual_panel:
                 manual_panel = self._manual_panel
             else:
                 # Fallback to finding it
                 manual_panel = self._find_manual_panel()
- 
-            if manual_panel and hasattr(manual_panel, '_visibility_button'):
+
+            if manual_panel and hasattr(manual_panel, "_visibility_button"):
                 # Block signals to avoid circular updates
                 manual_panel._visibility_button.blockSignals(True)
                 manual_panel._visibility_button.setChecked(visible)
                 manual_panel._visibility_button.blockSignals(False)
- 
+
         except Exception as e:
             self.logger.error(f"Could not sync manual panel visibility button: {e}")
- 
+
     def _sync_main_dropdown_selection(self, segmentation_name: str) -> None:
         """
         Synchronizes the main selector with the manual panel selection.
- 
+
         Args:
             segmentation_name: Name of the segmentation to select
         """
         try:
-            if hasattr(self, '_segmentation_selector') and self._segmentation_selector:
+            if hasattr(self, "_segmentation_selector") and self._segmentation_selector:
                 # Block signals to avoid circular updates
                 self._segmentation_selector.blockSignals(True)
- 
+
                 index = -1
- 
+
                 # Special case for "None" - should always be index 0
                 if segmentation_name == "None":
                     for i in range(self._segmentation_selector.count()):
@@ -1553,154 +1651,180 @@ class ImageViewer2D(QWidget):
                         if item_text == segmentation_name:
                             index = i
                             break
- 
+
                     # Strategy 2: Try extracting region identifier and matching
                     if index == -1:
                         import re
- 
+
                         # Extract region identifier from selection name
                         # Patterns: "Region_1", "Region 1", "..._Region_1", etc.
-                        selection_match = re.search(r'Region[_\s]*(\d+)', segmentation_name, re.IGNORECASE)
-                        selection_region_id = selection_match.group(0).replace('_', ' ') if selection_match else None
- 
+                        selection_match = re.search(
+                            r"Region[_\s]*(\d+)", segmentation_name, re.IGNORECASE
+                        )
+                        selection_region_id = (
+                            selection_match.group(0).replace("_", " ")
+                            if selection_match
+                            else None
+                        )
+
                         if selection_region_id:
                             for i in range(self._segmentation_selector.count()):
                                 item_text = self._segmentation_selector.itemText(i)
- 
+
                                 # Extract region identifier from dropdown item
-                                item_match = re.search(r'Region[_\s]*(\d+)', item_text, re.IGNORECASE)
-                                item_region_id = item_match.group(0).replace('_', ' ') if item_match else None
- 
+                                item_match = re.search(
+                                    r"Region[_\s]*(\d+)", item_text, re.IGNORECASE
+                                )
+                                item_region_id = (
+                                    item_match.group(0).replace("_", " ")
+                                    if item_match
+                                    else None
+                                )
+
                                 # Compare normalized region identifiers
                                 # "Region_1" -> "Region 1", "Region 1" -> "Region 1"
-                                if item_region_id and selection_region_id.lower() == item_region_id.lower():
+                                if (
+                                    item_region_id
+                                    and selection_region_id.lower()
+                                    == item_region_id.lower()
+                                ):
                                     index = i
-                                    self.logger.debug(f"Matched '{segmentation_name}' to '{item_text}' via region ID")
+                                    self.logger.debug(
+                                        f"Matched '{segmentation_name}' to '{item_text}' via region ID"
+                                    )
                                     break
- 
+
                     # Strategy 3: Try matching by base name (remove parentheses info)
                     if index == -1:
                         base_selection = segmentation_name.split(" (")[0].strip()
                         for i in range(self._segmentation_selector.count()):
                             item_text = self._segmentation_selector.itemText(i)
                             base_item = item_text.split(" (")[0].strip()
- 
+
                             if base_item == base_selection:
                                 index = i
-                                self.logger.debug(f"Matched '{segmentation_name}' to '{item_text}' via base name")
+                                self.logger.debug(
+                                    f"Matched '{segmentation_name}' to '{item_text}' via base name"
+                                )
                                 break
- 
+
                 if index >= 0:
                     self._segmentation_selector.setCurrentIndex(index)
                 else:
                     # Use debug instead of error - this might be normal if dropdown format differs
-                    self.logger.debug(f"Could not find '{segmentation_name}' in main dropdown")
- 
+                    self.logger.debug(
+                        f"Could not find '{segmentation_name}' in main dropdown"
+                    )
+
                 # Re-enable signals
                 self._segmentation_selector.blockSignals(False)
- 
+
         except Exception as e:
             self.logger.error(f"Could not sync main dropdown selection: {e}")
- 
+
     def _update_all_canvases(self) -> None:
         """Update all canvases - fallback method for canvas updates."""
         try:
             canvases = self._canvas_manager.get_all_canvases()
             for canvas in canvases:
-                if canvas and hasattr(canvas, 'update'):
+                if canvas and hasattr(canvas, "update"):
                     canvas.update()
         except Exception as e:
             self.logger.warning(f"Error updating all canvases: {e}")
-    
+
     def clear_measurement_highlight(self) -> None:
         """Clears measurement highlight on the active canvas."""
         active_canvas = self._get_active_canvas()
         if active_canvas:
             active_canvas.clear_measurement_highlight()
-    
+
     def remove_measurement(self, measurement_data: dict) -> bool:
         """Removes a specific measurement from the active canvas."""
         active_canvas = self._get_active_canvas()
         if active_canvas:
             return active_canvas.remove_measurement(measurement_data)
         return False
-    
+
     def update_available_segmentations(self, segmentations: list) -> None:
         """
         Update the segmentation dropdown with available segmentations.
-        
+
         Args:
             segmentations: List of segmentation names
         """
         # Block signals temporarily to avoid triggering change events
         self._segmentation_selector.blockSignals(True)
-        
+
         self._segmentation_selector.clear()
         self._segmentation_selector.addItem("None")
-        
+
         for segmentation in segmentations:
             if isinstance(segmentation, dict):
-                name = segmentation.get('name', 'Unknown')
-                seg_type = segmentation.get('type', 'Unknown')
-                confidence = segmentation.get('confidence', 0)
-                
+                name = segmentation.get("name", "Unknown")
+                seg_type = segmentation.get("type", "Unknown")
+                confidence = segmentation.get("confidence", 0)
+
                 display_text = name
-                    
+
                 self._segmentation_selector.addItem(display_text)
             else:
                 self._segmentation_selector.addItem(str(segmentation))
-        
+
         self._segmentation_selector.setCurrentIndex(0)
- 
+
         # Re-enable signals
         self._segmentation_selector.blockSignals(False)
- 
+
         if segmentations:
             self._on_segmentation_selection_changed("None")
- 
-        self.logger.info(f"Updated segmentation dropdown with {len(segmentations)} segmentations, 'None' selected by default")
-    
+
+        self.logger.info(
+            f"Updated segmentation dropdown with {len(segmentations)} segmentations, 'None' selected by default"
+        )
+
     def set_active_segmentation(self, segmentation_name: str) -> None:
         """
         Set the active segmentation in the dropdown programmatically.
-        
+
         Args:
             segmentation_name: Name of segmentation to set as active
         """
         # Block signals to avoid circular updates
         self._segmentation_selector.blockSignals(True)
-        
-        index = self._segmentation_selector.findText(segmentation_name, Qt.MatchFlag.MatchContains)
+
+        index = self._segmentation_selector.findText(
+            segmentation_name, Qt.MatchFlag.MatchContains
+        )
         if index >= 0:
             self._segmentation_selector.setCurrentIndex(index)
         else:
             # Default to "None" if not found
             self._segmentation_selector.setCurrentIndex(0)
-        
+
         # Re-enable signals
         self._segmentation_selector.blockSignals(False)
-        
+
         # Manually trigger the selection change to activate visualization
         self._on_segmentation_selection_changed(segmentation_name)
-        
+
         self.logger.info(f"Set active segmentation to: {segmentation_name}")
-    
+
     def get_current_segmentation_selection(self) -> str:
         """
         Get the currently selected segmentation from dropdown.
-        
+
         Returns:
             Currently selected segmentation name
         """
         return self._segmentation_selector.currentText()
- 
+
     def _determine_segmentation_visibility(self, source: str) -> bool:
         """
         Helper method to determine segmentation visibility based on source.
- 
+
         Args:
             source: Origin of the change ("main_dropdown" or "manual_panel")
- 
+
         Returns:
             True if segmentation should be visible, False otherwise
         """

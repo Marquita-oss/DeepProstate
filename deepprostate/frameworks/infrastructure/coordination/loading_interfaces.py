@@ -20,7 +20,7 @@ class LoadingProgress:
     percentage: float
 
     @classmethod
-    def create(cls, step: int, total: int, message: str) -> 'LoadingProgress':
+    def create(cls, step: int, total: int, message: str) -> "LoadingProgress":
         percentage = (step / total * 100) if total > 0 else 0.0
         return cls(step, total, message, percentage)
 
@@ -48,7 +48,7 @@ class MedicalImageLoaderInterface(ABC):
     def load_by_series_uid(
         self,
         series_uid: str,
-        progress_callback: Optional[LoadingProgressCallback] = None
+        progress_callback: Optional[LoadingProgressCallback] = None,
     ) -> LoadingResult:
         pass
 
@@ -56,7 +56,7 @@ class MedicalImageLoaderInterface(ABC):
     def load_from_path(
         self,
         file_path: str,
-        progress_callback: Optional[LoadingProgressCallback] = None
+        progress_callback: Optional[LoadingProgressCallback] = None,
     ) -> LoadingResult:
         pass
 
@@ -64,9 +64,7 @@ class MedicalImageLoaderInterface(ABC):
 class AsyncLoaderInterface(ABC):
     @abstractmethod
     def start_async_load(
-        self,
-        loader_request: Any,
-        progress_callback: LoadingProgressCallback
+        self, loader_request: Any, progress_callback: LoadingProgressCallback
     ) -> str:
         pass
 
@@ -97,7 +95,7 @@ class ThreadSafeProgressCallback(LoadingProgressCallback):
     def __init__(
         self,
         progress_func: Callable[[LoadingProgress], None],
-        completion_func: Callable[[LoadingResult], None]
+        completion_func: Callable[[LoadingResult], None],
     ):
         self._progress_func = progress_func
         self._completion_func = completion_func
@@ -108,6 +106,7 @@ class ThreadSafeProgressCallback(LoadingProgressCallback):
         except Exception as e:
             # Log error but don't crash the loading operation
             import logging
+
             logging.getLogger(__name__).error(f"Error in progress callback: {e}")
 
     def on_loading_completed(self, result: LoadingResult) -> None:
@@ -116,4 +115,5 @@ class ThreadSafeProgressCallback(LoadingProgressCallback):
         except Exception as e:
             # Log error but don't crash
             import logging
+
             logging.getLogger(__name__).error(f"Error in completion callback: {e}")

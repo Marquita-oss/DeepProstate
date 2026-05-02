@@ -8,16 +8,16 @@ from datetime import datetime
 
 @dataclass
 class ModelMetadata:
-    dataset_id: str  
-    dataset_name: str 
-    channel_names: Dict[str, str] 
-    num_input_channels: int  
-    labels: Dict[str, int]  
-    num_classes: int 
+    dataset_id: str
+    dataset_name: str
+    channel_names: Dict[str, str]
+    num_input_channels: int
+    labels: Dict[str, int]
+    num_classes: int
     description: Optional[str] = None
     reference: Optional[str] = None
 
-    plans_name: str = ""  
+    plans_name: str = ""
     image_reader_writer: str = "SimpleITKIO"
     original_median_spacing: Optional[List[float]] = None
     original_median_shape: Optional[List[int]] = None
@@ -25,17 +25,17 @@ class ModelMetadata:
     patch_size: Optional[List[int]] = None
     normalization_schemes: Optional[List[str]] = None
 
-    available_folds: List[int] = None 
-    num_folds: int = 0 
+    available_folds: List[int] = None
+    num_folds: int = 0
     model_path: Optional[Path] = None
 
     loaded_at: str = ""
 
     def __post_init__(self):
         if self.available_folds is None:
-            object.__setattr__(self, 'available_folds', [])
+            object.__setattr__(self, "available_folds", [])
         if not self.loaded_at:
-            object.__setattr__(self, 'loaded_at', datetime.now().isoformat())
+            object.__setattr__(self, "loaded_at", datetime.now().isoformat())
 
     def requires_ensemble(self) -> bool:
         return self.num_folds > 1
@@ -67,7 +67,7 @@ class ModelMetadata:
             "num_folds": self.num_folds,
             "model_path": str(self.model_path) if self.model_path else None,
             "loaded_at": self.loaded_at,
-            "requires_ensemble": self.requires_ensemble()
+            "requires_ensemble": self.requires_ensemble(),
         }
 
 
@@ -103,11 +103,15 @@ class ModelMetadataService:
             if plans_json_path.exists():
                 plans_data = self._load_json(plans_json_path) or {}
             else:
-                self._logger.warning(f"plans.json not found in {model_path}, using defaults")
+                self._logger.warning(
+                    f"plans.json not found in {model_path}, using defaults"
+                )
 
             available_folds = self._detect_folds(model_path)
 
-            metadata = self._parse_metadata(dataset_data, plans_data, available_folds, model_path)
+            metadata = self._parse_metadata(
+                dataset_data, plans_data, available_folds, model_path
+            )
 
             self._metadata_cache[cache_key] = metadata
 
@@ -126,7 +130,7 @@ class ModelMetadataService:
 
     def _load_json(self, json_path: Path) -> Optional[Dict[str, Any]]:
         try:
-            with open(json_path, 'r', encoding='utf-8') as f:
+            with open(json_path, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception as e:
             self._logger.error(f"Failed to load JSON from {json_path}: {e}")
@@ -141,7 +145,9 @@ class ModelMetadataService:
                         fold_num = int(item.name.split("_")[1])
                         folds.append(fold_num)
                     except (ValueError, IndexError):
-                        self._logger.warning(f"Invalid fold directory name: {item.name}")
+                        self._logger.warning(
+                            f"Invalid fold directory name: {item.name}"
+                        )
 
             folds.sort()
             self._logger.debug(f"Detected folds in {model_path.name}: {folds}")
@@ -156,7 +162,7 @@ class ModelMetadataService:
         dataset_data: Dict[str, Any],
         plans_data: Dict[str, Any],
         available_folds: List[int],
-        model_path: Path
+        model_path: Path,
     ) -> ModelMetadata:
         channel_names = dataset_data.get("channel_names", {})
         num_input_channels = len(channel_names)
@@ -202,7 +208,7 @@ class ModelMetadataService:
             normalization_schemes=normalization_schemes,
             available_folds=available_folds,
             num_folds=len(available_folds),
-            model_path=model_path
+            model_path=model_path,
         )
 
     def clear_cache(self) -> None:
@@ -214,11 +220,7 @@ class ModelMetadataService:
         return self._metadata_cache.get(str(Path(model_path).resolve()))
 
     def validate_metadata(self, metadata: ModelMetadata) -> Dict[str, Any]:
-        result = {
-            "valid": True,
-            "errors": [],
-            "warnings": []
-        }
+        result = {"valid": True, "errors": [], "warnings": []}
 
         if not metadata.dataset_id:
             result["errors"].append("Missing dataset_id")

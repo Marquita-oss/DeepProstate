@@ -43,7 +43,7 @@ class TempFileManager:
 
     def __init__(self):
         """Initialize temp file tracking structures."""
-        if hasattr(self, '_initialized'):
+        if hasattr(self, "_initialized"):
             return
 
         self._initialized = True
@@ -110,8 +110,7 @@ class TempFileManager:
 
         except Exception as e:
             self._logger.warning(
-                f"Failed to delete temp file {path}: {e}",
-                exc_info=False
+                f"Failed to delete temp file {path}: {e}", exc_info=False
             )
             return False
 
@@ -167,8 +166,7 @@ class TempFileManager:
 
         except Exception as e:
             self._logger.warning(
-                f"Failed to remove temp directory {directory}: {e}",
-                exc_info=False
+                f"Failed to remove temp directory {directory}: {e}", exc_info=False
             )
             return False
 

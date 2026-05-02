@@ -31,7 +31,9 @@ class StateTransitionRule:
             return self.error_message
 
         if state.status != self.from_status:
-            return f"Cannot transition from {state.status.value} to {self.to_status.value}"
+            return (
+                f"Cannot transition from {state.status.value} to {self.to_status.value}"
+            )
 
         if self.validator is not None:
             return f"Validation failed for transition to {self.to_status.value}"
@@ -49,7 +51,9 @@ class AnalysisStateMachine:
         self._observers: List[Callable[[AnalysisState, AnalysisState], None]] = []
         self._transition_history: List[tuple[AnalysisStatus, AnalysisStatus, str]] = []
 
-    def _build_transition_rules(self) -> Dict[AnalysisStatus, List[StateTransitionRule]]:
+    def _build_transition_rules(
+        self,
+    ) -> Dict[AnalysisStatus, List[StateTransitionRule]]:
         rules = {
             AnalysisStatus.MODELS_NOT_LOADED: [
                 StateTransitionRule(
@@ -57,174 +61,167 @@ class AnalysisStateMachine:
                     to_status=AnalysisStatus.MODELS_LOADED,
                     description="Models successfully loaded",
                     validator=lambda s: s.models_available,
-                    error_message="Models must be available before transitioning to MODELS_LOADED"
+                    error_message="Models must be available before transitioning to MODELS_LOADED",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.MODELS_NOT_LOADED,
                     to_status=AnalysisStatus.FAILED,
-                    description="Failed to load models"
-                )
+                    description="Failed to load models",
+                ),
             ],
-
             AnalysisStatus.MODELS_LOADED: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.MODELS_LOADED,
                     to_status=AnalysisStatus.ANALYSIS_TYPE_SELECTED,
                     description="Analysis type selected",
                     validator=lambda s: s.selected_analysis_type is not None,
-                    error_message="Analysis type must be selected"
+                    error_message="Analysis type must be selected",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.MODELS_LOADED,
                     to_status=AnalysisStatus.FAILED,
-                    description="Error during analysis type selection"
-                )
+                    description="Error during analysis type selection",
+                ),
             ],
-
             AnalysisStatus.ANALYSIS_TYPE_SELECTED: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.ANALYSIS_TYPE_SELECTED,
                     to_status=AnalysisStatus.CASE_SELECTED,
                     description="Medical case selected",
-                    validator=lambda s: s.current_medical_image is not None and s.case_explicitly_selected,
-                    error_message="Medical case must be explicitly selected"
+                    validator=lambda s: s.current_medical_image is not None
+                    and s.case_explicitly_selected,
+                    error_message="Medical case must be explicitly selected",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.ANALYSIS_TYPE_SELECTED,
                     to_status=AnalysisStatus.MODELS_LOADED,
-                    description="Change analysis type"
+                    description="Change analysis type",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.ANALYSIS_TYPE_SELECTED,
                     to_status=AnalysisStatus.FAILED,
-                    description="Error during case selection"
-                )
+                    description="Error during case selection",
+                ),
             ],
-
             AnalysisStatus.CASE_SELECTED: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.CASE_SELECTED,
                     to_status=AnalysisStatus.SEQUENCES_READY,
                     description="Sequences validated successfully",
-                    validator=lambda s: s.sequences_validated and not s.missing_sequences,
-                    error_message="All required sequences must be available"
+                    validator=lambda s: s.sequences_validated
+                    and not s.missing_sequences,
+                    error_message="All required sequences must be available",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.CASE_SELECTED,
                     to_status=AnalysisStatus.ANALYSIS_TYPE_SELECTED,
-                    description="Change selected case"
+                    description="Change selected case",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.CASE_SELECTED,
                     to_status=AnalysisStatus.FAILED,
-                    description="Sequence validation failed"
-                )
+                    description="Sequence validation failed",
+                ),
             ],
-
             AnalysisStatus.SEQUENCES_READY: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.SEQUENCES_READY,
                     to_status=AnalysisStatus.READY_TO_RUN,
                     description="All prerequisites met",
                     validator=lambda s: s.can_run_analysis(),
-                    error_message="Cannot run analysis: validation checks failed"
+                    error_message="Cannot run analysis: validation checks failed",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.SEQUENCES_READY,
                     to_status=AnalysisStatus.CASE_SELECTED,
-                    description="Re-validate sequences"
+                    description="Re-validate sequences",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.SEQUENCES_READY,
                     to_status=AnalysisStatus.FAILED,
-                    description="Validation error"
-                )
+                    description="Validation error",
+                ),
             ],
-
             AnalysisStatus.READY_TO_RUN: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.READY_TO_RUN,
                     to_status=AnalysisStatus.RUNNING,
                     description="Analysis started",
                     validator=lambda s: not s.worker_thread_active,
-                    error_message="Cannot start: worker thread already active"
+                    error_message="Cannot start: worker thread already active",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.READY_TO_RUN,
                     to_status=AnalysisStatus.CASE_SELECTED,
-                    description="Change configuration before running"
-                )
+                    description="Change configuration before running",
+                ),
             ],
-
             AnalysisStatus.RUNNING: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.RUNNING,
                     to_status=AnalysisStatus.COMPLETED,
                     description="Analysis completed successfully",
                     validator=lambda s: s.current_result is not None,
-                    error_message="Cannot complete: no result available"
+                    error_message="Cannot complete: no result available",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.RUNNING,
                     to_status=AnalysisStatus.FAILED,
-                    description="Analysis failed during execution"
+                    description="Analysis failed during execution",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.RUNNING,
                     to_status=AnalysisStatus.CANCELLED,
-                    description="Analysis cancelled by user"
-                )
+                    description="Analysis cancelled by user",
+                ),
             ],
-
             AnalysisStatus.COMPLETED: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.COMPLETED,
                     to_status=AnalysisStatus.READY_TO_RUN,
                     description="Re-run analysis on same case",
                     validator=lambda s: s.can_run_analysis(),
-                    error_message="Cannot re-run: prerequisites not met"
+                    error_message="Cannot re-run: prerequisites not met",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.COMPLETED,
                     to_status=AnalysisStatus.CASE_SELECTED,
-                    description="Start new analysis"
-                )
+                    description="Start new analysis",
+                ),
             ],
-
             AnalysisStatus.FAILED: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.FAILED,
                     to_status=AnalysisStatus.READY_TO_RUN,
                     description="Retry analysis after failure",
                     validator=lambda s: s.can_run_analysis(),
-                    error_message="Cannot retry: prerequisites not met"
+                    error_message="Cannot retry: prerequisites not met",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.FAILED,
                     to_status=AnalysisStatus.CASE_SELECTED,
-                    description="Reconfigure and retry"
+                    description="Reconfigure and retry",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.FAILED,
                     to_status=AnalysisStatus.MODELS_LOADED,
-                    description="Restart from beginning"
-                )
+                    description="Restart from beginning",
+                ),
             ],
-
             AnalysisStatus.CANCELLED: [
                 StateTransitionRule(
                     from_status=AnalysisStatus.CANCELLED,
                     to_status=AnalysisStatus.READY_TO_RUN,
                     description="Restart cancelled analysis",
                     validator=lambda s: s.can_run_analysis(),
-                    error_message="Cannot restart: prerequisites not met"
+                    error_message="Cannot restart: prerequisites not met",
                 ),
                 StateTransitionRule(
                     from_status=AnalysisStatus.CANCELLED,
                     to_status=AnalysisStatus.CASE_SELECTED,
-                    description="Reconfigure after cancellation"
-                )
-            ]
+                    description="Reconfigure after cancellation",
+                ),
+            ],
         }
 
         return rules
@@ -233,7 +230,9 @@ class AnalysisStateMachine:
     def current_state(self) -> AnalysisState:
         return self._current_state
 
-    def transition_to(self, new_status: AnalysisStatus, updated_state: Optional[AnalysisState] = None) -> AnalysisState:
+    def transition_to(
+        self, new_status: AnalysisStatus, updated_state: Optional[AnalysisState] = None
+    ) -> AnalysisState:
         current_status = self._current_state.status
         rules = self._transition_rules.get(current_status, [])
 
@@ -265,7 +264,9 @@ class AnalysisStateMachine:
 
         old_state = self._current_state
         self._current_state = new_state
-        self._transition_history.append((current_status, new_status, matching_rule.description))
+        self._transition_history.append(
+            (current_status, new_status, matching_rule.description)
+        )
 
         self._notify_observers(old_state, new_state)
 
@@ -302,26 +303,37 @@ class AnalysisStateMachine:
                     return rule.get_error_message(self._current_state)
                 return None
 
-        return f"No transition rule from {current_status.value} to {target_status.value}"
+        return (
+            f"No transition rule from {current_status.value} to {target_status.value}"
+        )
 
-    def add_observer(self, observer: Callable[[AnalysisState, AnalysisState], None]) -> None:
+    def add_observer(
+        self, observer: Callable[[AnalysisState, AnalysisState], None]
+    ) -> None:
         if observer not in self._observers:
             self._observers.append(observer)
 
-    def remove_observer(self, observer: Callable[[AnalysisState, AnalysisState], None]) -> None:
+    def remove_observer(
+        self, observer: Callable[[AnalysisState, AnalysisState], None]
+    ) -> None:
         if observer in self._observers:
             self._observers.remove(observer)
 
-    def _notify_observers(self, old_state: AnalysisState, new_state: AnalysisState) -> None:
+    def _notify_observers(
+        self, old_state: AnalysisState, new_state: AnalysisState
+    ) -> None:
         for observer in self._observers:
             try:
                 observer(old_state, new_state)
             except Exception as e:
                 import logging
+
                 logger = logging.getLogger(__name__)
                 logger.error(f"Error in state machine observer: {e}", exc_info=True)
 
-    def get_transition_history(self) -> List[tuple[AnalysisStatus, AnalysisStatus, str]]:
+    def get_transition_history(
+        self,
+    ) -> List[tuple[AnalysisStatus, AnalysisStatus, str]]:
         return self._transition_history.copy()
 
     def reset(self) -> None:
@@ -337,7 +349,7 @@ class AnalysisStateMachine:
             "transition_count": len(self._transition_history),
             "observer_count": len(self._observers),
             "can_run_analysis": self._current_state.can_run_analysis(),
-            "validation_errors": self._current_state.get_validation_errors()
+            "validation_errors": self._current_state.get_validation_errors(),
         }
 
     def __str__(self) -> str:

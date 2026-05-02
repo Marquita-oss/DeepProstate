@@ -7,7 +7,7 @@ from .loading_interfaces import (
     LoadingProgressCallback,
     LoadingProgress,
     LoadingResult,
-    LoadingStatus
+    LoadingStatus,
 )
 from .memory_manager import MemoryManagerInterface
 from .medical_format_registry import get_medical_format_registry
@@ -22,13 +22,15 @@ class DicomLoader(MedicalImageLoaderInterface):
     def load_by_series_uid(
         self,
         series_uid: str,
-        progress_callback: Optional[LoadingProgressCallback] = None
+        progress_callback: Optional[LoadingProgressCallback] = None,
     ) -> LoadingResult:
         try:
             self._memory_manager.log_memory_status("Before DICOM loading")
             # PERFORMANCE FIX: Removed blocking force_cleanup() call before loading
             # Cleanup is now handled asynchronously by workflow_orchestrator timer
-            medical_image = self._format_registry.load_medical_image_by_series_uid(series_uid)
+            medical_image = self._format_registry.load_medical_image_by_series_uid(
+                series_uid
+            )
 
             if medical_image is None:
                 error_msg = f"Failed to load series: {series_uid}"
@@ -58,7 +60,7 @@ class DicomLoader(MedicalImageLoaderInterface):
     def load_from_path(
         self,
         file_path: str,
-        progress_callback: Optional[LoadingProgressCallback] = None
+        progress_callback: Optional[LoadingProgressCallback] = None,
     ) -> LoadingResult:
         try:
             self._memory_manager.log_memory_status("Before file loading")
@@ -75,7 +77,7 @@ class DicomLoader(MedicalImageLoaderInterface):
 
             self._memory_manager.log_memory_status("After file loading")
             result = LoadingResult(LoadingStatus.COMPLETED, data=medical_image)
-            
+
             if progress_callback:
                 progress_callback.on_loading_completed(result)
 

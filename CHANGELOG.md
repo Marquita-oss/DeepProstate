@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.4.4] - 2024-10-28
 
 ### Added
+
 - Complete Clean Architecture
 - AI-powered prostate segmentation using nnU-Net v2
 - Multi-sequence MRI support (T2W, ADC, DWI, High B-Value)
@@ -29,11 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Configuration system for AI models and application settings
 
 ### Changed
+
 - Migrated from version-specific naming to clean branding
 - Unified logging system across all modules
 - Improved performance for image loading and caching
 
 ### Fixed
+
 - Performance optimizations for quad view rendering
 - Slice interpolation caching issues
 - Cross-platform path handling for resources
@@ -41,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Planned
+
 - Batch processing for multiple studies
 - Advanced radiomics feature extraction
 - Export to DICOM-SEG format

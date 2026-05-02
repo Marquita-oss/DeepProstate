@@ -4,7 +4,10 @@ from typing import Dict, List, Any, Callable, Optional
 from pathlib import Path
 from datetime import datetime
 
-from deepprostate.core.domain.services.model_metadata_service import ModelMetadataService, ModelMetadata
+from deepprostate.core.domain.services.model_metadata_service import (
+    ModelMetadataService,
+    ModelMetadata,
+)
 
 
 class DynamicModelConfigService:
@@ -21,10 +24,12 @@ class DynamicModelConfigService:
         self._expected_model_structure = {
             "prostate_whole": "Dataset998_PICAI_Prostate/nnUNetTrainer__nnUNetResEncUNetLPlans__3d_fullres",
             "prostate_zones": "Dataset600_PICAI_PZ_TZ_T2W/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres",
-            "lesion_detection": "Dataset500_PICAI_csPCa/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres"
+            "lesion_detection": "Dataset500_PICAI_csPCa/nnUNetTrainer__nnUNetResEncUNetXLPlans__3d_fullres",
         }
 
-        self._logger.info("DynamicModelConfigService initialized with ModelMetadataService")
+        self._logger.info(
+            "DynamicModelConfigService initialized with ModelMetadataService"
+        )
 
     def set_base_model_path(self, model_directory: Path) -> bool:
         try:
@@ -40,7 +45,9 @@ class DynamicModelConfigService:
 
             validation_result = self._validate_model_structure(model_path)
             if not validation_result["valid"]:
-                self._logger.error(f"Invalid model structure: {validation_result['errors']}")
+                self._logger.error(
+                    f"Invalid model structure: {validation_result['errors']}"
+                )
                 return False
 
             self._base_model_path = model_path
@@ -82,7 +89,7 @@ class DynamicModelConfigService:
             "models_available": {},
             "total_models": len(self._expected_model_structure),
             "available_count": 0,
-            "last_updated": datetime.now().isoformat()
+            "last_updated": datetime.now().isoformat(),
         }
 
         for task in self._expected_model_structure.keys():
@@ -97,7 +104,9 @@ class DynamicModelConfigService:
         if listener not in self._config_listeners:
             self._config_listeners.append(listener)
 
-    def remove_config_listener(self, listener: Callable[[Dict[str, Any]], None]) -> None:
+    def remove_config_listener(
+        self, listener: Callable[[Dict[str, Any]], None]
+    ) -> None:
         if listener in self._config_listeners:
             self._config_listeners.remove(listener)
 
@@ -117,10 +126,12 @@ class DynamicModelConfigService:
 
     def export_configuration(self) -> Dict[str, Any]:
         return {
-            "base_model_path": str(self._base_model_path) if self._base_model_path else None,
+            "base_model_path": (
+                str(self._base_model_path) if self._base_model_path else None
+            ),
             "model_configs": self._model_configs,
             "export_timestamp": datetime.now().isoformat(),
-            "version": "1.0"
+            "version": "1.0",
         }
 
     def import_configuration(self, config: Dict[str, Any]) -> bool:
@@ -133,12 +144,7 @@ class DynamicModelConfigService:
             return False
 
     def _validate_model_structure(self, base_path: Path) -> Dict[str, Any]:
-        result = {
-            "valid": True,
-            "errors": [],
-            "warnings": [],
-            "found_models": []
-        }
+        result = {"valid": True, "errors": [], "warnings": [], "found_models": []}
 
         try:
             for task, relative_path in self._expected_model_structure.items():
@@ -156,7 +162,9 @@ class DynamicModelConfigService:
                 result["valid"] = False
                 result["errors"].append("No valid models found in directory")
             elif len(result["found_models"]) < len(self._expected_model_structure):
-                result["warnings"].append(f"Only {len(result['found_models'])} of {len(self._expected_model_structure)} models found")
+                result["warnings"].append(
+                    f"Only {len(result['found_models'])} of {len(self._expected_model_structure)} models found"
+                )
 
         except Exception as e:
             result["valid"] = False
@@ -193,7 +201,7 @@ class DynamicModelConfigService:
                         "available_folds": metadata.available_folds,
                         "num_folds": metadata.num_folds,
                         "requires_ensemble": metadata.requires_ensemble(),
-                        "plans_name": metadata.plans_name
+                        "plans_name": metadata.plans_name,
                     }
 
                     self._logger.info(
@@ -201,14 +209,16 @@ class DynamicModelConfigService:
                         f"ensemble={'yes' if metadata.requires_ensemble() else 'no'}"
                     )
                 else:
-                    self._logger.info(f"Could not load metadata for {task}, using basic config")
+                    self._logger.info(
+                        f"Could not load metadata for {task}, using basic config"
+                    )
                     self._model_configs[task] = {
                         "task": task,
                         "model_path": str(model_path),
                         "relative_path": relative_path,
                         "available": True,
                         "last_checked": datetime.now().isoformat(),
-                        "metadata_loaded": False
+                        "metadata_loaded": False,
                     }
 
     def _notify_config_change(self) -> None:

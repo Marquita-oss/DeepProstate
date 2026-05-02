@@ -3,8 +3,14 @@ from typing import Optional, Callable
 from pathlib import Path
 
 from PyQt6.QtWidgets import (
-    QSplashScreen, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QProgressBar, QFrame, QApplication
+    QSplashScreen,
+    QWidget,
+    QVBoxLayout,
+    QHBoxLayout,
+    QLabel,
+    QProgressBar,
+    QFrame,
+    QApplication,
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QThread, QObject
 from PyQt6.QtGui import QPixmap, QFont, QPainter, QColor, QBrush, QPen, QScreen
@@ -17,14 +23,18 @@ class MedicalSplashScreen(QSplashScreen):
     initialization_completed = pyqtSignal()
     close_requested = pyqtSignal()
 
-    def __init__(self,
-                 app_name: str = "Medical Imaging Workstation",
-                 app_version: str = "2.0.0",
-                 logo_path: Optional[str] = None,
-                 min_display_time: int = 3000):
+    def __init__(
+        self,
+        app_name: str = "Medical Imaging Workstation",
+        app_version: str = "2.0.0",
+        logo_path: Optional[str] = None,
+        min_display_time: int = 3000,
+    ):
 
         pixmap = self._create_medical_splash_pixmap(app_name, app_version, logo_path)
-        super().__init__(pixmap, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.SplashScreen)
+        super().__init__(
+            pixmap, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.SplashScreen
+        )
 
         self._app_name = app_name
         self._app_version = app_version
@@ -57,7 +67,9 @@ class MedicalSplashScreen(QSplashScreen):
             # Get primary screen
             screen = QApplication.primaryScreen()
             if screen is None:
-                logger.warning("Could not detect primary screen, using default splash size")
+                logger.warning(
+                    "Could not detect primary screen, using default splash size"
+                )
                 return (600, 400)
 
             # Get screen geometry
@@ -65,7 +77,9 @@ class MedicalSplashScreen(QSplashScreen):
             screen_width = screen_geometry.width()
             screen_height = screen_geometry.height()
 
-            logger.info(f"Splash screen: Detected screen {screen_width}x{screen_height}")
+            logger.info(
+                f"Splash screen: Detected screen {screen_width}x{screen_height}"
+            )
 
             # Calculate splash size based on screen (smaller percentage ~25-30% of screen)
             # Maintain 3:2 aspect ratio (width:height)
@@ -89,15 +103,14 @@ class MedicalSplashScreen(QSplashScreen):
             # Fallback to default size
             return (600, 400)
 
-    def _create_medical_splash_pixmap(self,
-                                    app_name: str,
-                                    app_version: str,
-                                    logo_path: Optional[str] = None) -> QPixmap:
+    def _create_medical_splash_pixmap(
+        self, app_name: str, app_version: str, logo_path: Optional[str] = None
+    ) -> QPixmap:
 
         # Calculate adaptive splash screen size based on screen resolution
         width, height = self._calculate_adaptive_splash_size()
         pixmap = QPixmap(width, height)
-        pixmap.fill(QColor(16, 20, 24)) 
+        pixmap.fill(QColor(16, 20, 24))
 
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -114,15 +127,19 @@ class MedicalSplashScreen(QSplashScreen):
         painter.end()
         return pixmap
 
-    def _paint_minimal_background(self, painter: QPainter, width: int, height: int) -> None:
-        pen = QPen(QColor(60, 60, 60), 1) 
+    def _paint_minimal_background(
+        self, painter: QPainter, width: int, height: int
+    ) -> None:
+        pen = QPen(QColor(60, 60, 60), 1)
         painter.setPen(pen)
-        painter.drawRect(1, 1, width-2, height-2)
+        painter.drawRect(1, 1, width - 2, height - 2)
 
-    def _paint_medical_logo_centered(self, painter: QPainter, logo_path: str, width: int, height: int) -> None:
+    def _paint_medical_logo_centered(
+        self, painter: QPainter, logo_path: str, width: int, height: int
+    ) -> None:
         try:
-            margin = 15  
-            progress_space = 60  
+            margin = 15
+            progress_space = 60
 
             logo_width = width - (2 * margin)
             logo_height = height - progress_space - (2 * margin)
@@ -130,7 +147,7 @@ class MedicalSplashScreen(QSplashScreen):
             x = margin
             y = margin
 
-            if logo_path.endswith('.svg'):
+            if logo_path.endswith(".svg"):
                 svg_renderer = QSvgRenderer(logo_path)
                 if svg_renderer.isValid():
                     svg_renderer.render(painter, x, y, logo_width, logo_height)
@@ -140,9 +157,10 @@ class MedicalSplashScreen(QSplashScreen):
                 logo_pixmap = QPixmap(logo_path)
                 if not logo_pixmap.isNull():
                     scaled_logo = logo_pixmap.scaled(
-                        logo_width, logo_height,
+                        logo_width,
+                        logo_height,
                         Qt.AspectRatioMode.KeepAspectRatio,
-                        Qt.TransformationMode.SmoothTransformation
+                        Qt.TransformationMode.SmoothTransformation,
                     )
                     logo_x = x + (logo_width - scaled_logo.width()) // 2
                     logo_y = y + (logo_height - scaled_logo.height()) // 2
@@ -152,7 +170,9 @@ class MedicalSplashScreen(QSplashScreen):
         except Exception as e:
             logger.warning(f"No se pudo cargar logo médico: {e}")
 
-    def _paint_minimal_title(self, painter: QPainter, app_name: str, width: int, height: int) -> None:
+    def _paint_minimal_title(
+        self, painter: QPainter, app_name: str, width: int, height: int
+    ) -> None:
         font = QFont("Segoe UI", 24, QFont.Weight.Bold)
         painter.setFont(font)
         painter.setPen(QColor(255, 255, 255))
@@ -195,7 +215,9 @@ class MedicalSplashScreen(QSplashScreen):
             self._progress_value = progress
         else:
             if self._initialization_steps:
-                self._progress_value = int((self._current_step / len(self._initialization_steps)) * 100)
+                self._progress_value = int(
+                    (self._current_step / len(self._initialization_steps)) * 100
+                )
                 self._current_step += 1
 
         self._update_splash_display()
@@ -203,17 +225,19 @@ class MedicalSplashScreen(QSplashScreen):
 
     def _update_splash_display(self) -> None:
         message = f"{self._status_message}\n"
-        if self._initialization_steps and self._current_step <= len(self._initialization_steps):
+        if self._initialization_steps and self._current_step <= len(
+            self._initialization_steps
+        ):
             message += f"Paso {self._current_step}/{len(self._initialization_steps)}"
 
         self.showMessage(
             message,
             Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter,
-            QColor(189, 195, 199)
+            QColor(189, 195, 199),
         )
 
         self.repaint()
-        if hasattr(self, '_qt_app'):
+        if hasattr(self, "_qt_app"):
             self._qt_app.processEvents()
 
     def set_qt_application(self, qt_app) -> None:
@@ -236,7 +260,7 @@ class MedicalSplashScreen(QSplashScreen):
             self.initialization_completed.emit()
 
             # Timer for cierre suave
-            QTimer.singleShot(800, self._close_splash) 
+            QTimer.singleShot(800, self._close_splash)
 
     def _close_splash(self) -> None:
         self.close_requested.emit()
@@ -254,10 +278,12 @@ class MedicalSplashScreen(QSplashScreen):
 class SplashScreenManager(QObject):
     splash_closed = pyqtSignal()
 
-    def __init__(self,
-                 app_name: str = "Deep Prostate",
-                 app_version: str = "2.0.0",
-                 logo_path: Optional[str] = None):
+    def __init__(
+        self,
+        app_name: str = "Deep Prostate",
+        app_version: str = "2.0.0",
+        logo_path: Optional[str] = None,
+    ):
         super().__init__()
 
         self._splash = MedicalSplashScreen(app_name, app_version, logo_path)
@@ -270,7 +296,7 @@ class SplashScreenManager(QObject):
             "Initializing medical services...",
             "Creando componentes of UI...",
             "Integrating complete system...",
-            "Preparing medical workstation..."
+            "Preparing medical workstation...",
         ]
 
         self._splash.set_initialization_steps(self._default_steps)

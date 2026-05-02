@@ -25,10 +25,14 @@ from .temp_file_manager import TempFileManager
 
 class NIfTIConversionError(Exception):
     """Raised when NIfTI conversion fails."""
+
     pass
 
 
-from deepprostate.core.domain.services.image_conversion_service import ImageConversionService
+from deepprostate.core.domain.services.image_conversion_service import (
+    ImageConversionService,
+)
+
 
 class NIfTIConverter(ImageConversionService):
     """
@@ -49,7 +53,7 @@ class NIfTIConverter(ImageConversionService):
     def __init__(
         self,
         temp_file_manager: Optional[TempFileManager] = None,
-        logger: Optional[logging.Logger] = None
+        logger: Optional[logging.Logger] = None,
     ):
         """
         Initialize the NIfTI converter.
@@ -67,7 +71,7 @@ class NIfTIConverter(ImageConversionService):
         medical_image: MedicalImage,
         temp_dir: Path,
         output_filename: Optional[str] = None,
-        skip_if_exists: bool = True
+        skip_if_exists: bool = True,
     ) -> Path:
         """
         Convert a MedicalImage entity to NIfTI format (.nii.gz).
@@ -112,11 +116,16 @@ class NIfTIConverter(ImageConversionService):
                 self._temp_file_manager.register_temp_file(temp_path)
                 return temp_path
 
-            # ===== SIMPLIFIED CONVERSION: 3 LINES =====
+            # 3 lines conversion
             sitk_image = sitk.GetImageFromArray(medical_image.image_data)
-            sitk_image.SetSpacing([medical_image.spacing.x, medical_image.spacing.y, medical_image.spacing.z])
+            sitk_image.SetSpacing(
+                [
+                    medical_image.spacing.x,
+                    medical_image.spacing.y,
+                    medical_image.spacing.z,
+                ]
+            )
             sitk.WriteImage(sitk_image, str(temp_path), useCompression=True)
-            # ==========================================
 
             self._verify_created_file(temp_path)
             self._temp_file_manager.register_temp_file(temp_path)
@@ -136,11 +145,7 @@ class NIfTIConverter(ImageConversionService):
             self._logger.error(error_msg, exc_info=True)
             raise NIfTIConversionError(error_msg) from e
 
-    def _validate_inputs(
-        self,
-        medical_image: MedicalImage,
-        temp_dir: Path
-    ) -> None:
+    def _validate_inputs(self, medical_image: MedicalImage, temp_dir: Path) -> None:
         """
         Validate input parameters.
 
@@ -152,14 +157,10 @@ class NIfTIConverter(ImageConversionService):
             ValueError: If inputs are invalid
         """
         if not isinstance(medical_image, MedicalImage):
-            raise ValueError(
-                f"Expected MedicalImage, got {type(medical_image)}"
-            )
+            raise ValueError(f"Expected MedicalImage, got {type(medical_image)}")
 
         if not isinstance(temp_dir, Path):
-            raise ValueError(
-                f"temp_dir must be a Path object, got {type(temp_dir)}"
-            )
+            raise ValueError(f"temp_dir must be a Path object, got {type(temp_dir)}")
 
         if medical_image.image_data.size == 0:
             raise ValueError("MedicalImage has empty image data")
@@ -199,9 +200,7 @@ class NIfTIConverter(ImageConversionService):
 
         file_size = path.stat().st_size
         if file_size < 100:
-            self._logger.warning(
-                f"Existing file too small, will recreate: {path}"
-            )
+            self._logger.warning(f"Existing file too small, will recreate: {path}")
             return False
 
         return True
@@ -220,15 +219,11 @@ class NIfTIConverter(ImageConversionService):
             NIfTIConversionError: If file verification fails
         """
         if not path.exists():
-            raise NIfTIConversionError(
-                f"NIfTI file was not created: {path}"
-            )
+            raise NIfTIConversionError(f"NIfTI file was not created: {path}")
 
         file_size = path.stat().st_size
         if file_size == 0:
-            raise NIfTIConversionError(
-                f"Created NIfTI file is empty: {path}"
-            )
+            raise NIfTIConversionError(f"Created NIfTI file is empty: {path}")
 
         self._logger.debug(f"Verified NIfTI file: {path} ({file_size} bytes)")
 
@@ -244,9 +239,7 @@ class NIfTIConverter(ImageConversionService):
         return deleted_count
 
     def cleanup_temp_directory(
-        self,
-        temp_dir: Path,
-        remove_if_empty: bool = True
+        self, temp_dir: Path, remove_if_empty: bool = True
     ) -> bool:
         """
         Clean up a temporary directory.
@@ -259,6 +252,5 @@ class NIfTIConverter(ImageConversionService):
             True if directory was removed, False otherwise
         """
         return self._temp_file_manager.cleanup_directory(
-            temp_dir,
-            remove_if_empty=remove_if_empty
+            temp_dir, remove_if_empty=remove_if_empty
         )

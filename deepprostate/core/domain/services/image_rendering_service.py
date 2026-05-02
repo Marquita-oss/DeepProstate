@@ -119,8 +119,9 @@ class ImageRenderingService:
                 if hasattr(self, '_last_pixmap') and self._last_pixmap:
                     return self._last_pixmap
 
-            if len(image_data.shape) > 2:
-                image_data = image_data[:, :, 0] if image_data.shape[2] == 1 else image_data
+            while image_data.ndim > 2:
+                mid = image_data.shape[0] // 2
+                image_data = image_data[mid]
 
             if apply_windowing:
                 processed_data = self.apply_windowing(image_data, series_uid)

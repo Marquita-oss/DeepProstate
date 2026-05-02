@@ -1,37 +1,39 @@
 from typing import Dict, Any, Tuple
 import qdarktheme
 
-class MedicalColorPalette:
-    BACKGROUND_DARK = "#0A0A0A"      
-    BACKGROUND_MEDIUM = "#1A1A1A"     
-    BACKGROUND_LIGHT = "#2A2A2A"      
 
-    TEXT_PRIMARY = "#E8E8E8"          
-    TEXT_SECONDARY = "#CCCCCC"        
-    TEXT_DISABLED = "#888888"       
-    
-    ACCENT_BLUE = "#4A90E2"          
-    ACCENT_GREEN = "#7ED321"         
-    ACCENT_ORANGE = "#FF6B35"      
-    ACCENT_RED = "#D0021B"        
-    ACCENT_YELLOW = "#F5A623"       
-    
-    BORDER_SUBTLE = "#404040"         
-    BORDER_NORMAL = "#606060"         
-    BORDER_ACTIVE = "#4A90E2"        
-    
-    IMAGE_BLACK = "#000000"            
-    IMAGE_WHITE = "#FFFFFF"          
-    
-    WINDOW_LEVEL_BONE = "#FFFFFF"     
-    WINDOW_LEVEL_SOFT = "#CCCCCC"    
-    WINDOW_LEVEL_LUNG = "#888888"    
+class MedicalColorPalette:
+    BACKGROUND_DARK = "#0A0A0A"
+    BACKGROUND_MEDIUM = "#1A1A1A"
+    BACKGROUND_LIGHT = "#2A2A2A"
+
+    TEXT_PRIMARY = "#E8E8E8"
+    TEXT_SECONDARY = "#CCCCCC"
+    TEXT_DISABLED = "#888888"
+
+    ACCENT_BLUE = "#4A90E2"
+    ACCENT_GREEN = "#7ED321"
+    ACCENT_ORANGE = "#FF6B35"
+    ACCENT_RED = "#D0021B"
+    ACCENT_YELLOW = "#F5A623"
+
+    BORDER_SUBTLE = "#404040"
+    BORDER_NORMAL = "#606060"
+    BORDER_ACTIVE = "#4A90E2"
+
+    IMAGE_BLACK = "#000000"
+    IMAGE_WHITE = "#FFFFFF"
+
+    WINDOW_LEVEL_BONE = "#FFFFFF"
+    WINDOW_LEVEL_SOFT = "#CCCCCC"
+    WINDOW_LEVEL_LUNG = "#888888"
+
 
 class MedicalThemeManager:
     @staticmethod
     def get_radiology_dark_theme() -> str:
         base_theme = qdarktheme.load_stylesheet(theme="dark")
-        
+
         medical_customizations = f"""
         /* Medical Workstation Theme - Radiology Optimized */
         
@@ -313,31 +315,31 @@ class MedicalThemeManager:
             background-color: {MedicalColorPalette.BACKGROUND_MEDIUM};
         }}
         """
-        
+
         return base_theme + medical_customizations
-    
+
     @staticmethod
     def get_dicom_display_function() -> Dict[str, float]:
         """
         Returns DICOM Grayscale Standard Display Function parameters.
-        
+
         Based on DICOM Part 14: Grayscale Standard Display Function (GSDF).
         This ensures consistent luminance characteristics across different
         display systems for diagnostic accuracy.
-        
+
         Returns:
             Dictionary of DICOM GSDF parameters
         """
         return {
-            "min_luminance": 1.0,      
-            "max_luminance": 4000.0,  
-            "gamma": 2.2,             
-            "ambient_luminance": 1.0, 
-            "just_noticeable_difference": 1.0, 
-            "bit_depth": 8,         
-            "contrast_sensitivity": 3.4  
+            "min_luminance": 1.0,
+            "max_luminance": 4000.0,
+            "gamma": 2.2,
+            "ambient_luminance": 1.0,
+            "just_noticeable_difference": 1.0,
+            "bit_depth": 8,
+            "contrast_sensitivity": 3.4,
         }
-    
+
     @staticmethod
     def get_medical_color_maps() -> Dict[str, Dict[str, str]]:
         return {
@@ -345,114 +347,110 @@ class MedicalThemeManager:
                 "name": "CT Bone",
                 "window": "1500",
                 "level": "300",
-                "description": "Optimized for bone visualization"
+                "description": "Optimized for bone visualization",
             },
             "ct_soft_tissue": {
-                "name": "CT Soft Tissue", 
+                "name": "CT Soft Tissue",
                 "window": "400",
                 "level": "40",
-                "description": "Optimized for soft tissue contrast"
+                "description": "Optimized for soft tissue contrast",
             },
             "ct_lung": {
                 "name": "CT Lung",
-                "window": "1600", 
+                "window": "1600",
                 "level": "-600",
-                "description": "Optimized for lung parenchyma"
+                "description": "Optimized for lung parenchyma",
             },
             "mri_t1": {
                 "name": "MRI T1",
                 "window": "600",
                 "level": "300",
-                "description": "T1-weighted imaging contrast"
+                "description": "T1-weighted imaging contrast",
             },
             "mri_t2": {
                 "name": "MRI T2",
                 "window": "800",
-                "level": "400", 
-                "description": "T2-weighted imaging contrast"
+                "level": "400",
+                "description": "T2-weighted imaging contrast",
             },
             "xray": {
                 "name": "X-Ray",
                 "window": "2000",
                 "level": "1000",
-                "description": "High contrast radiography"
+                "description": "High contrast radiography",
             },
             "mammography": {
                 "name": "Mammography",
                 "window": "4000",
                 "level": "2000",
-                "description": "Breast tissue imaging"
+                "description": "Breast tissue imaging",
             },
             "pet_ct": {
                 "name": "PET/CT",
                 "window": "400",
                 "level": "200",
-                "description": "Combined metabolic and anatomical imaging"
+                "description": "Combined metabolic and anatomical imaging",
             },
             "ultrasound": {
                 "name": "Ultrasound",
                 "window": "255",
                 "level": "128",
-                "description": "Real-time tissue imaging"
-            }
+                "description": "Real-time tissue imaging",
+            },
         }
-    
+
     @staticmethod
     def get_annotation_colors() -> Dict[str, str]:
         return {
-            "measurement": MedicalColorPalette.ACCENT_YELLOW,     
-            "roi_normal": MedicalColorPalette.ACCENT_GREEN,       
-            "roi_abnormal": MedicalColorPalette.ACCENT_RED,       
-            "roi_suspicious": MedicalColorPalette.ACCENT_ORANGE, 
-            "annotation": MedicalColorPalette.ACCENT_BLUE,        
-            "reference": MedicalColorPalette.TEXT_SECONDARY,     
+            "measurement": MedicalColorPalette.ACCENT_YELLOW,
+            "roi_normal": MedicalColorPalette.ACCENT_GREEN,
+            "roi_abnormal": MedicalColorPalette.ACCENT_RED,
+            "roi_suspicious": MedicalColorPalette.ACCENT_ORANGE,
+            "annotation": MedicalColorPalette.ACCENT_BLUE,
+            "reference": MedicalColorPalette.TEXT_SECONDARY,
         }
-    
+
     @staticmethod
     def get_pathology_color_scheme() -> Dict[str, str]:
         return {
-            "benign": "#7ED321",         
-            "likely_benign": "#9FD356",  
-            "indeterminate": "#F5A623",    
-            "suspicious": "#FF6B35",      
-            "malignant": "#D0021B",        
-
-            "pirads_1": "#00FF00",         
-            "pirads_2": "#80FF00",       
-            "pirads_3": "#FFFF00",        
-            "pirads_4": "#FF8000",    
-            "pirads_5": "#FF0000",      
-            
-            "healthy_tissue": "#66CC66", 
-            "inflammation": "#FFCC00",    
-            "fibrosis": "#CC9966",         
-            "necrosis": "#666666",      
-            "hemorrhage": "#CC0000",     
-            "calcification": "#FFFFFF",   
-            
-            "artery": "#FF6666",          
-            "vein": "#6666FF",            
-            "capillary": "#FF99FF",      
-            
-            "peripheral_zone": "#4A90E2", 
-            "transition_zone": "#9013FE",  
-            "central_zone": "#00BCD4",    
-            "anterior_zone": "#795548",   
+            "benign": "#7ED321",
+            "likely_benign": "#9FD356",
+            "indeterminate": "#F5A623",
+            "suspicious": "#FF6B35",
+            "malignant": "#D0021B",
+            "pirads_1": "#00FF00",
+            "pirads_2": "#80FF00",
+            "pirads_3": "#FFFF00",
+            "pirads_4": "#FF8000",
+            "pirads_5": "#FF0000",
+            "healthy_tissue": "#66CC66",
+            "inflammation": "#FFCC00",
+            "fibrosis": "#CC9966",
+            "necrosis": "#666666",
+            "hemorrhage": "#CC0000",
+            "calcification": "#FFFFFF",
+            "artery": "#FF6666",
+            "vein": "#6666FF",
+            "capillary": "#FF99FF",
+            "peripheral_zone": "#4A90E2",
+            "transition_zone": "#9013FE",
+            "central_zone": "#00BCD4",
+            "anterior_zone": "#795548",
         }
-    
+
     @staticmethod
     def get_contrast_enhancement_colors() -> Dict[str, str]:
         return {
-            "no_enhancement": "#000000",     
-            "mild_enhancement": "#404040",  
-            "moderate_enhancement": "#808080", 
-            "strong_enhancement": "#C0C0C0",  
-            "avid_enhancement": "#FFFFFF",   
-            
-            "washout_pattern": "#FF4444",   
-            "persistent_pattern": "#44FF44", 
-            "plateau_pattern": "#FFFF44",    
+            "no_enhancement": "#000000",
+            "mild_enhancement": "#404040",
+            "moderate_enhancement": "#808080",
+            "strong_enhancement": "#C0C0C0",
+            "avid_enhancement": "#FFFFFF",
+            "washout_pattern": "#FF4444",
+            "persistent_pattern": "#44FF44",
+            "plateau_pattern": "#FFFF44",
         }
+
 
 def create_medical_radiology_theme() -> str:
     return MedicalThemeManager.get_radiology_dark_theme()

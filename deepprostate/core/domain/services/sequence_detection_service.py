@@ -22,13 +22,16 @@ class SequenceDetectionService:
 
     def _load_config(self, config_path: Optional[str]):
         import json
+
         if config_path is None:
             # Default to resource file: domain/resources/sequence_patterns.json
             # __file__ is in domain/services/sequence_detection_service.py
-            config_path = Path(__file__).parent.parent / "resources" / "sequence_patterns.json"
-        
+            config_path = (
+                Path(__file__).parent.parent / "resources" / "sequence_patterns.json"
+            )
+
         try:
-            with open(config_path, 'r') as f:
+            with open(config_path, "r") as f:
                 self.config = json.load(f)
         except Exception as e:
             logger.error(f"Failed to load sequence patterns from {config_path}: {e}")
@@ -36,10 +39,19 @@ class SequenceDetectionService:
             self.config = {}
 
     def _compile_patterns(self):
-        self.t2w_patterns = [re.compile(p, re.IGNORECASE) for p in self.config.get("t2w_patterns", [])]
-        self.adc_patterns = [re.compile(p, re.IGNORECASE) for p in self.config.get("adc_patterns", [])]
-        self.hbv_patterns = [re.compile(p, re.IGNORECASE) for p in self.config.get("hbv_patterns", [])]
-        self.exclusion_patterns = [re.compile(p, re.IGNORECASE) for p in self.config.get("exclusion_patterns", [])]
+        self.t2w_patterns = [
+            re.compile(p, re.IGNORECASE) for p in self.config.get("t2w_patterns", [])
+        ]
+        self.adc_patterns = [
+            re.compile(p, re.IGNORECASE) for p in self.config.get("adc_patterns", [])
+        ]
+        self.hbv_patterns = [
+            re.compile(p, re.IGNORECASE) for p in self.config.get("hbv_patterns", [])
+        ]
+        self.exclusion_patterns = [
+            re.compile(p, re.IGNORECASE)
+            for p in self.config.get("exclusion_patterns", [])
+        ]
         self.hbv_b_value_threshold = self.config.get("hbv_b_value_threshold", 800)
 
     def detect_sequence_type(self, medical_image) -> SequenceDetectionResult:
@@ -50,7 +62,7 @@ class SequenceDetectionService:
                 sequence_type=None,
                 confidence=1.0,
                 matched_patterns=["EXCLUSION"],
-                metadata_source="exclusion_check"
+                metadata_source="exclusion_check",
             )
 
         adc_result = self._detect_adc(metadata_text)
@@ -69,18 +81,13 @@ class SequenceDetectionService:
             sequence_type=None,
             confidence=0.0,
             matched_patterns=[],
-            metadata_source="no_match"
+            metadata_source="no_match",
         )
 
     def detect_related_sequences(
-        self,
-        primary_image,
-        all_loaded_images: Dict
+        self, primary_image, all_loaded_images: Dict
     ) -> Dict[str, Optional[object]]:
-        detected_sequences = {
-            "ADC": None,
-            "HBV": None
-        }
+        detected_sequences = {"ADC": None, "HBV": None}
 
         if not primary_image:
             return detected_sequences
@@ -89,7 +96,9 @@ class SequenceDetectionService:
         primary_patient_id = self._get_patient_id(primary_image)
 
         if not primary_study_uid:
-            logger.warning("Primary image has no StudyInstanceUID - cannot detect related sequences")
+            logger.warning(
+                "Primary image has no StudyInstanceUID - cannot detect related sequences"
+            )
             return detected_sequences
 
         for series_uid, medical_image in all_loaded_images.items():
@@ -123,33 +132,37 @@ class SequenceDetectionService:
 
             if result.sequence_type == "T2W":
                 t2w_images[series_uid] = medical_image
-                logger.debug(f"Added T2W sequence: {series_uid[:8]} - {getattr(medical_image, 'series_description', 'N/A')}")
+                logger.debug(
+                    f"Added T2W sequence: {series_uid[:8]} - {getattr(medical_image, 'series_description', 'N/A')}"
+                )
 
-        logger.info(f"Filtered {len(t2w_images)} T2W sequences from {len(loaded_images)} total cases")
+        logger.info(
+            f"Filtered {len(t2w_images)} T2W sequences from {len(loaded_images)} total cases"
+        )
         return t2w_images
 
     def _extract_metadata_text(self, medical_image) -> str:
         texts = []
 
-        if hasattr(medical_image, 'dicom_metadata') and medical_image.dicom_metadata:
-            texts.append(medical_image.dicom_metadata.get('SeriesDescription', ''))
-            texts.append(medical_image.dicom_metadata.get('ProtocolName', ''))
-            texts.append(medical_image.dicom_metadata.get('SequenceName', ''))
-            texts.append(medical_image.dicom_metadata.get('SeriesNumber', ''))
+        if hasattr(medical_image, "dicom_metadata") and medical_image.dicom_metadata:
+            texts.append(medical_image.dicom_metadata.get("SeriesDescription", ""))
+            texts.append(medical_image.dicom_metadata.get("ProtocolName", ""))
+            texts.append(medical_image.dicom_metadata.get("SequenceName", ""))
+            texts.append(medical_image.dicom_metadata.get("SeriesNumber", ""))
 
-        if hasattr(medical_image, 'series_description'):
-            texts.append(medical_image.series_description or '')
+        if hasattr(medical_image, "series_description"):
+            texts.append(medical_image.series_description or "")
 
-        if hasattr(medical_image, 'protocol_name'):
-            texts.append(medical_image.protocol_name or '')
+        if hasattr(medical_image, "protocol_name"):
+            texts.append(medical_image.protocol_name or "")
 
-        if hasattr(medical_image, 'series_instance_uid'):
-            texts.append(medical_image.series_instance_uid or '')
+        if hasattr(medical_image, "series_instance_uid"):
+            texts.append(medical_image.series_instance_uid or "")
 
-        if hasattr(medical_image, 'file_path'):
+        if hasattr(medical_image, "file_path"):
             texts.append(str(medical_image.file_path))
 
-        result_text = ' '.join(str(t) for t in texts if t)
+        result_text = " ".join(str(t) for t in texts if t)
         return result_text
 
     def _is_excluded_sequence(self, text: str) -> bool:
@@ -168,7 +181,7 @@ class SequenceDetectionService:
                 sequence_type="T2W",
                 confidence=confidence,
                 matched_patterns=matched_patterns,
-                metadata_source="dicom_metadata"
+                metadata_source="dicom_metadata",
             )
 
         return SequenceDetectionResult(None, 0.0, [], "")
@@ -187,7 +200,7 @@ class SequenceDetectionService:
                 sequence_type="ADC",
                 confidence=confidence,
                 matched_patterns=matched_patterns,
-                metadata_source="dicom_metadata"
+                metadata_source="dicom_metadata",
             )
 
         return SequenceDetectionResult(None, 0.0, [], "")
@@ -216,32 +229,32 @@ class SequenceDetectionService:
             sequence_type="HBV",
             confidence=confidence,
             matched_patterns=matched_patterns,
-            metadata_source="dicom_metadata_with_b_value"
+            metadata_source="dicom_metadata_with_b_value",
         )
 
     def _extract_b_value(self, text: str) -> Optional[int]:
-        match = re.search(r'(?:^|[_\s])B[_\s]?(\d{3,4})\b', text, re.IGNORECASE)
+        match = re.search(r"(?:^|[_\s])B[_\s]?(\d{3,4})\b", text, re.IGNORECASE)
         if match:
             return int(match.group(1))
         return None
 
     def _get_study_uid(self, medical_image) -> Optional[str]:
-        if hasattr(medical_image, 'dicom_metadata') and medical_image.dicom_metadata:
-            return medical_image.dicom_metadata.get('StudyInstanceUID')
-        if hasattr(medical_image, 'study_instance_uid'):
+        if hasattr(medical_image, "dicom_metadata") and medical_image.dicom_metadata:
+            return medical_image.dicom_metadata.get("StudyInstanceUID")
+        if hasattr(medical_image, "study_instance_uid"):
             return medical_image.study_instance_uid
         return None
 
     def _get_patient_id(self, medical_image) -> Optional[str]:
-        if hasattr(medical_image, 'dicom_metadata') and medical_image.dicom_metadata:
-            return medical_image.dicom_metadata.get('PatientID')
-        if hasattr(medical_image, 'patient_id'):
+        if hasattr(medical_image, "dicom_metadata") and medical_image.dicom_metadata:
+            return medical_image.dicom_metadata.get("PatientID")
+        if hasattr(medical_image, "patient_id"):
             return medical_image.patient_id
         return None
 
     def _get_series_uid(self, medical_image) -> Optional[str]:
-        if hasattr(medical_image, 'series_instance_uid'):
+        if hasattr(medical_image, "series_instance_uid"):
             return medical_image.series_instance_uid
-        if hasattr(medical_image, 'dicom_metadata') and medical_image.dicom_metadata:
-            return medical_image.dicom_metadata.get('SeriesInstanceUID')
+        if hasattr(medical_image, "dicom_metadata") and medical_image.dicom_metadata:
+            return medical_image.dicom_metadata.get("SeriesInstanceUID")
         return None

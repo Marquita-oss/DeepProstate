@@ -62,7 +62,7 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 ### Verify Installation
 
 ```bash
-deepprostate --version
+
 ```
 
 ---
@@ -101,11 +101,11 @@ deepprostate
 
 DeepProstate uses **nnUNet v2** for automatic segmentation:
 
-| Model | Input | Output |
-|-------|-------|--------|
-| Prostate Gland | T2W | Complete prostate mask |
-| Zonal Anatomy | T2W | TZ and PZ masks |
-| csPCa Detection | T2W + ADC + HBV | Cancer lesion masks |
+| Model           | Input           | Output                 |
+| --------------- | --------------- | ---------------------- |
+| Prostate Gland  | T2W             | Complete prostate mask |
+| Zonal Anatomy   | T2W             | TZ and PZ masks        |
+| csPCa Detection | T2W + ADC + HBV | Cancer lesion masks    |
 
 ### Model Directory Structure
 

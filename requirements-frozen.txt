@@ -1,0 +1,57 @@
+# requirements-frozen.txt — Versiones exactas para builds reproducibles
+# Generado con Python 3.12.3 en el entorno de desarrollo.
+#
+# USO:
+#   1. Instalar PyTorch PRIMERO (ver abajo, por separado)
+#   2. pip install -r requirements-frozen.txt
+#
+# PyTorch NO está incluido aquí porque tiene ruedas separadas
+# para CPU y CUDA con sufijos de versión local (+cpu, +cu118, etc.)
+# que confunden a pip si se mezclan con este archivo.
+# Instálalo así:
+#
+#   CPU (build / distribución):
+#     pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
+#
+#   GPU CUDA 11.8:
+#     pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cu118
+#
+#   GPU CUDA 12.1:
+#     pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cu121
+
+# UI Framework
+PyQt6==6.10.0
+PyQt6-Qt6==6.10.0
+PyQt6_sip==13.10.2
+pyqtdarktheme==0.1.7
+
+# Numerical computing
+numpy==2.3.4
+scipy==1.16.3
+
+# Medical imaging
+pydicom==3.0.1
+nibabel==5.3.2
+SimpleITK==2.5.2
+
+# Image processing
+scikit-image==0.25.2
+Pillow==12.0.0
+
+# 3D visualization
+vtk==9.5.2
+
+# AI / nnUNet stack
+# (torch / torchvision installed BEFORE this file — see header)
+nnunetv2==2.6.2
+dynamic-network-architectures==0.4.2
+batchgenerators==0.25.1
+batchgeneratorsv2==0.3.0
+acvl-utils==0.2.5
+
+# Data / utilities
+h5py==3.15.1
+python-dotenv==1.2.1
+PyYAML==6.0.3
+python-dateutil==2.9.0.post0
+psutil==7.1.2

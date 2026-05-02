@@ -12,31 +12,28 @@ class ValidationResult:
 
     def __post_init__(self):
         if not self.is_valid and not self.errors:
-            raise ValueError("ValidationResult marked invalid must have at least one error")
+            raise ValueError(
+                "ValidationResult marked invalid must have at least one error"
+            )
 
         if self.is_valid and self.errors:
             raise ValueError("ValidationResult marked valid cannot have errors")
 
     @classmethod
     def success(
-        cls,
-        message: str = "Validation passed",
-        warnings: List[str] = None
+        cls, message: str = "Validation passed", warnings: List[str] = None
     ) -> "ValidationResult":
         return cls(
             is_valid=True,
             errors=[],
             warnings=warnings or [],
             status_message=message,
-            suggested_actions=[]
+            suggested_actions=[],
         )
 
     @classmethod
     def failure(
-        cls,
-        errors: List[str],
-        suggestions: List[str],
-        status_message: str = ""
+        cls, errors: List[str], suggestions: List[str], status_message: str = ""
     ) -> "ValidationResult":
         if not errors:
             raise ValueError("Failure result must have at least one error")
@@ -52,21 +49,21 @@ class ValidationResult:
             errors=errors,
             warnings=[],
             status_message=status_message,
-            suggested_actions=suggestions
+            suggested_actions=suggestions,
         )
 
     @classmethod
     def warning(
         cls,
         warnings: List[str],
-        status_message: str = "Validation passed with warnings"
+        status_message: str = "Validation passed with warnings",
     ) -> "ValidationResult":
         return cls(
             is_valid=True,
             errors=[],
             warnings=warnings,
             status_message=status_message,
-            suggested_actions=[]
+            suggested_actions=[],
         )
 
     def has_warnings(self) -> bool:
@@ -81,7 +78,7 @@ class ValidationResult:
             "errors": self.errors,
             "warnings": self.warnings,
             "status_message": self.status_message,
-            "suggested_actions": self.suggested_actions
+            "suggested_actions": self.suggested_actions,
         }
 
     def __str__(self) -> str:

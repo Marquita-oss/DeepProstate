@@ -18,6 +18,7 @@ THIS SOFTWARE IS NOT FDA-APPROVED, CE-MARKED, OR REGULATORY CLEARED FOR
 CLINICAL DIAGNOSTIC USE.
 
 THIS SOFTWARE SHALL NOT BE USED FOR:
+
 - Primary clinical diagnosis
 - Treatment decision making
 - Patient care without appropriate clinical oversight
@@ -37,6 +38,7 @@ software must be:
 4. Used only as supplementary information to standard clinical practice
 
 The developers, contributors, and distributors of this software:
+
 - Make no claims regarding clinical accuracy or diagnostic performance
 - Assume no liability for clinical decisions based on this software
 - Provide no warranty of fitness for any particular medical purpose
@@ -47,6 +49,7 @@ DATA PRIVACY AND SECURITY
 ===============================================================================
 
 Users of this software are responsible for:
+
 - Compliance with HIPAA, GDPR, and local data protection regulations
 - Proper handling and storage of patient data
 - Obtaining appropriate patient consents
@@ -108,6 +111,7 @@ ACKNOWLEDGMENTS
 ===============================================================================
 
 This software incorporates or is built upon work from:
+
 - nnUNet framework (https://github.com/MIC-DKFZ/nnUNet)
 - PyQt6 (https://www.riverbankcomputing.com/software/pyqt/)
 - VTK (https://vtk.org/)
@@ -123,7 +127,7 @@ CONTACT AND LICENSING INQUIRIES
 For commercial licensing, regulatory compliance assistance, or validation
 studies, please contact:
 
-Email: rnldmarca@gmail.com 
+Email: rnldmarca@gmail.com
 
 ===============================================================================
 

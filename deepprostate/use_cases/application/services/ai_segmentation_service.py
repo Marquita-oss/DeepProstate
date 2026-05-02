@@ -3,12 +3,19 @@ import asyncio
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from deepprostate.core.domain.entities.medical_image import MedicalImage
-from deepprostate.core.domain.entities.segmentation import MedicalSegmentation, AnatomicalRegion
+from deepprostate.core.domain.entities.segmentation import (
+    MedicalSegmentation,
+    AnatomicalRegion,
+)
 from deepprostate.core.domain.repositories.repositories import SegmentationRepository
 from deepprostate.core.domain.services.ai_model_service import AIModelService
-from deepprostate.core.domain.services.image_validation_service import ImageValidationService, ImageValidationError
+from deepprostate.core.domain.services.image_validation_service import (
+    ImageValidationService,
+    ImageValidationError,
+)
 from deepprostate.core.domain.services.segmentation_conversion_service import (
-    SegmentationConversionService, SegmentationConversionError
+    SegmentationConversionService,
+    SegmentationConversionError,
 )
 
 from deepprostate.core.domain.services.config_service import ConfigService
@@ -20,7 +27,7 @@ class AISegmentationService:
         segmentation_repository: SegmentationRepository,
         model_config: Dict[str, Any],
         dynamic_config_service=None,
-        config_service: Optional[ConfigService] = None
+        config_service: Optional[ConfigService] = None,
     ):
         self._segmentation_repository = segmentation_repository
         self._dynamic_config_service = dynamic_config_service
@@ -29,15 +36,17 @@ class AISegmentationService:
 
         self._model_service = AIModelService(model_config, dynamic_config_service)
         self._validation_service = ImageValidationService()
-        self._conversion_service = SegmentationConversionService(self._model_service, self._config_service)
+        self._conversion_service = SegmentationConversionService(
+            self._model_service, self._config_service
+        )
 
         self._logger.info("AISegmentationService initialized")
-    
+
     async def predict_prostate_segmentation(
         self,
         image: MedicalImage,
         include_zones: bool = True,
-        detect_lesions: bool = True
+        detect_lesions: bool = True,
     ) -> List[MedicalSegmentation]:
         """
         DEPRECATED: This method is obsolete.
@@ -48,37 +57,47 @@ class AISegmentationService:
         raise NotImplementedError(
             "This method is deprecated. Use AIAnalysisOrchestrator.run_ai_analysis() instead."
         )
-    
+
     # ===== DEPRECATED METHODS - Use AIAnalysisOrchestrator instead =====
 
-    async def _predict_prostate_whole(self, image: MedicalImage, prepared_data: Dict[str, Any]) -> MedicalSegmentation:
+    async def _predict_prostate_whole(
+        self, image: MedicalImage, prepared_data: Dict[str, Any]
+    ) -> MedicalSegmentation:
         """DEPRECATED: Use AIAnalysisOrchestrator.run_ai_analysis() instead"""
         raise NotImplementedError("Deprecated method")
 
-    async def _predict_prostate_zones(self, image: MedicalImage, prepared_data: Dict[str, Any]) -> List[MedicalSegmentation]:
+    async def _predict_prostate_zones(
+        self, image: MedicalImage, prepared_data: Dict[str, Any]
+    ) -> List[MedicalSegmentation]:
         """DEPRECATED: Use AIAnalysisOrchestrator.run_ai_analysis() instead"""
         raise NotImplementedError("Deprecated method")
 
-    async def _predict_lesions(self, image: MedicalImage, prepared_data: Dict[str, Any]) -> List[MedicalSegmentation]:
+    async def _predict_lesions(
+        self, image: MedicalImage, prepared_data: Dict[str, Any]
+    ) -> List[MedicalSegmentation]:
         """DEPRECATED: Use AIAnalysisOrchestrator.run_ai_analysis() instead"""
         raise NotImplementedError("Deprecated method")
-    
-    async def _save_segmentations(self, segmentations: List[MedicalSegmentation]) -> None:        
+
+    async def _save_segmentations(
+        self, segmentations: List[MedicalSegmentation]
+    ) -> None:
         save_tasks = [
             self._segmentation_repository.save_segmentation(seg)
             for seg in segmentations
         ]
-        
+
         await asyncio.gather(*save_tasks)
         self._logger.debug(f"✓ {len(segmentations)} segmentations saved")
-    
+
     async def refine_segmentation_with_ai(
         self,
         existing_segmentation: MedicalSegmentation,
-        refinement_hints: Dict[str, Any]
+        refinement_hints: Dict[str, Any],
     ) -> MedicalSegmentation:
         try:
-            self._logger.info(f"Refining segmentation {existing_segmentation.segmentation_id}")            
+            self._logger.info(
+                f"Refining segmentation {existing_segmentation.segmentation_id}"
+            )
             refined_mask = await self._apply_ai_refinement(
                 existing_segmentation.mask_data, refinement_hints
             )
@@ -95,39 +114,36 @@ class AISegmentationService:
                     **existing_segmentation.metadata,
                     "refined_from": existing_segmentation.segmentation_id,
                     "refinement_hints": refinement_hints,
-                    "refinement_applied": True
+                    "refinement_applied": True,
                 },
-                confidence_thresholds=self._config_service.get_confidence_thresholds()
+                confidence_thresholds=self._config_service.get_confidence_thresholds(),
             )
 
             await self._segmentation_repository.save_segmentation(refined_segmentation)
             self._logger.info(f"Segmentation refinement completed")
             return refined_segmentation
-            
+
         except Exception as e:
             self._logger.error(f"Segmentation refinement failed: {e}")
             raise AISegmentationError(f"Refinement failed: {e}")
-    
-    async def _apply_ai_refinement(
-        self,
-        mask_data,
-        refinement_hints: Dict[str, Any]
-    ):
+
+    async def _apply_ai_refinement(self, mask_data, refinement_hints: Dict[str, Any]):
         refined_mask = mask_data.copy()
 
         if refinement_hints.get("smooth", False):
             from scipy import ndimage
+
             refined_mask = ndimage.binary_closing(refined_mask)
 
         if refinement_hints.get("fill_holes", False):
             from scipy import ndimage
+
             refined_mask = ndimage.binary_fill_holes(refined_mask)
 
         return refined_mask
-    
+
     async def validate_ai_predictions(
-        self,
-        segmentations: List[MedicalSegmentation]
+        self, segmentations: List[MedicalSegmentation]
     ) -> Dict[str, Any]:
         try:
             validation_report = {
@@ -136,82 +152,97 @@ class AISegmentationService:
                 "segmentations": [],
                 "overall_status": "passed",
                 "warnings": [],
-                "errors": []
+                "errors": [],
             }
-            
+
             for segmentation in segmentations:
                 seg_validation = await self._validate_single_segmentation(segmentation)
                 validation_report["segmentations"].append(seg_validation)
-                
+
                 if seg_validation["status"] == "failed":
                     validation_report["overall_status"] = "failed"
                     validation_report["errors"].extend(seg_validation.get("errors", []))
                 elif seg_validation["status"] == "warning":
-                    validation_report["warnings"].extend(seg_validation.get("warnings", []))
-            
+                    validation_report["warnings"].extend(
+                        seg_validation.get("warnings", [])
+                    )
+
             self._logger.info(
                 f"AI predictions validation completed: {validation_report['overall_status']}"
             )
-            
+
             return validation_report
-            
+
         except Exception as e:
             self._logger.error(f"AI predictions validation failed: {e}")
             raise AISegmentationError(f"Validation failed: {e}")
-    
+
     async def _validate_single_segmentation(
-        self,
-        segmentation: MedicalSegmentation
-    ) -> Dict[str, Any]:        
+        self, segmentation: MedicalSegmentation
+    ) -> Dict[str, Any]:
         validation = {
             "segmentation_id": segmentation.segmentation_id,
             "anatomical_region": segmentation.anatomical_region.value,
             "status": "passed",
             "warnings": [],
-            "errors": []
-        }        
+            "errors": [],
+        }
         if segmentation.metrics and segmentation.metrics.volume_voxels:
             volume = segmentation.metrics.volume_voxels
             volume_limits = {
                 AnatomicalRegion.PROSTATE_WHOLE: (1000, 100000),
                 AnatomicalRegion.PROSTATE_PERIPHERAL_ZONE: (500, 50000),
                 AnatomicalRegion.PROSTATE_TRANSITION_ZONE: (200, 30000),
-                AnatomicalRegion.SUSPICIOUS_LESION: (5, 5000)
+                AnatomicalRegion.SUSPICIOUS_LESION: (5, 5000),
             }
-            
+
             if segmentation.anatomical_region in volume_limits:
                 min_vol, max_vol = volume_limits[segmentation.anatomical_region]
-                
+
                 if volume < min_vol:
-                    validation["warnings"].append(f"Volume too small: {volume} < {min_vol}")
+                    validation["warnings"].append(
+                        f"Volume too small: {volume} < {min_vol}"
+                    )
                     validation["status"] = "warning"
                 elif volume > max_vol:
-                    validation["errors"].append(f"Volume too large: {volume} > {max_vol}")
+                    validation["errors"].append(
+                        f"Volume too large: {volume} > {max_vol}"
+                    )
                     validation["status"] = "failed"
-        
+
         if segmentation.confidence_level.value == "low":
             validation["warnings"].append("Low confidence segmentation")
             if validation["status"] == "passed":
                 validation["status"] = "warning"
-        
+
         return validation
-    
+
     def get_model_status(self) -> Dict[str, Any]:
         return {
             "loaded_models": self._model_service.get_loaded_models(),
             "model_availability": {
-                "prostate_whole": self._model_service.validate_model_availability("prostate_whole"),
-                "prostate_zones": self._model_service.validate_model_availability("prostate_zones"),
-                "lesion_detection": self._model_service.validate_model_availability("lesion_detection")
-            }
+                "prostate_whole": self._model_service.validate_model_availability(
+                    "prostate_whole"
+                ),
+                "prostate_zones": self._model_service.validate_model_availability(
+                    "prostate_zones"
+                ),
+                "lesion_detection": self._model_service.validate_model_availability(
+                    "lesion_detection"
+                ),
+            },
         }
-    
-    def configure_confidence_thresholds(self, thresholds: Dict[AnatomicalRegion, float]) -> None:
+
+    def configure_confidence_thresholds(
+        self, thresholds: Dict[AnatomicalRegion, float]
+    ) -> None:
         for region, threshold in thresholds.items():
             self._model_service.set_confidence_threshold(region, threshold)
-        
-        self._logger.info(f"Confidence thresholds updated for {len(thresholds)} regions")
-    
+
+        self._logger.info(
+            f"Confidence thresholds updated for {len(thresholds)} regions"
+        )
+
     def clear_model_cache(self) -> None:
         self._model_service.clear_cache()
         self._logger.debug("Model cache cleared")
