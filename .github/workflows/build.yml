@@ -1,10 +1,10 @@
 name: Build Installers
 
-# Triggers:
-#   • Tag v*.*.* → build todos los SO + crea GitHub Release
-#   • "Run workflow" manual → solo build (sin release)
 on:
   push:
+    branches:
+      - development
+      - main
     tags:
       - "v*.*.*"
   workflow_dispatch:
@@ -23,40 +23,31 @@ jobs:
             platform: windows-x64
             artifact_name: DeepProstate-windows-x64
 
-          - os: macos-14 # Apple Silicon (M1/M2/M3)
+          - os: macos-14
             platform: macos-arm64
             artifact_name: DeepProstate-macos-arm64
 
     runs-on: ${{ matrix.os }}
 
     steps:
-      # 1 Código fuente
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2 Python 3.12 (coincide con el entorno de desarrollo)
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
-      # 3 PyTorch CPU (primero, antes que requirements-frozen.txt)
-      # CPU-only ≈ 700 MB vs ≈ 2-4 GB de la versión CUDA.
-      # El bundle resultante funciona en cualquier máquina; los usuarios con
-      # GPU acelerada necesitan reinstalar torch con su versión CUDA.
       - name: Install PyTorch CPU
         run: pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
 
-      # 4 Dependencias del proyecto (versiones exactas)
       - name: Install project dependencies
         run: pip install -r requirements-frozen.txt
 
-      # 5 PyInstaller
       - name: Install PyInstaller
         run: pip install pyinstaller==6.20.0 pyinstaller-hooks-contrib==2026.4
 
-      # 6 Inkscape para regenerar iconos si cambian
       - name: Install inkscape (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get install -y inkscape
@@ -66,17 +57,14 @@ jobs:
         run: brew install inkscape
         continue-on-error: true
 
-      # En Windows los iconos pre-generados del repo se usan directamente.
-
       - name: Generate icons
         run: python build/create_icons.py
-        continue-on-error: true # si falla, usa los iconos del repo
+        continue-on-error: true
 
-      # 7 Build con PyInstaller
       - name: Build executable
         run: pyinstaller deepprostate.spec --clean
 
-      # LINUX tar.gz + script de instalación
+      # Linux
       - name: Create Linux archive
         if: runner.os == 'Linux'
         run: |
@@ -84,41 +72,32 @@ jobs:
           tar -czf dist/${{ matrix.artifact_name }}.tar.gz \
               -C dist DeepProstate linux_install.sh
 
-      # WINDOWS — setup.exe con InnoSetup
-      - name: Install InnoSetup (Windows)
+      # Windows
+      - name: Install InnoSetup
         if: runner.os == 'Windows'
-        run: choco install innosetup --no-progress -y
         shell: powershell
+        run: choco install innosetup --no-progress -y
 
-      - name: Create Windows installer (setup.exe)
+      - name: Create Windows installer
         if: runner.os == 'Windows'
         shell: powershell
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) {
-            $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe"
-          }
+          if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
           & $iscc build\windows_installer.iss
-          # Renombrar con nombre de artifact
           $src = Get-ChildItem dist\PROSIS-*-windows-setup.exe | Select-Object -First 1
           Rename-Item $src.FullName "dist\${{ matrix.artifact_name }}-setup.exe"
 
-      # macOS .dmg (drag-to-Applications)
+      #  macOS
       - name: Create macOS DMG
         if: runner.os == 'macOS'
         run: |
-          APP_PATH="dist/DeepProstate.app"
-          # Si no existe .app (solo directorio), empaquetar directorio
-          if [ ! -d "$APP_PATH" ]; then
-            APP_PATH="dist/DeepProstate"
-          fi
-          hdiutil create \
-            -volname "PROSIS" \
-            -srcfolder "$APP_PATH" \
-            -ov -format UDZO \
+          APP="dist/DeepProstate.app"
+          if [ ! -d "$APP" ]; then APP="dist/DeepProstate"; fi
+          hdiutil create -volname "PROSIS" -srcfolder "$APP" -ov -format UDZO \
             dist/${{ matrix.artifact_name }}.dmg
 
-      # 8 Subir artefacto
+      # Upload
       - name: Upload artifact (Linux)
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
@@ -143,6 +122,7 @@ jobs:
           path: dist/${{ matrix.artifact_name }}.dmg
           retention-days: 30
 
+  # Release
   release:
     name: GitHub Release
     needs: build
@@ -152,47 +132,17 @@ jobs:
       contents: write
 
     steps:
-      - name: Download all artifacts
+      - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: List release assets
-        run: ls -lh release-assets/
-
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           name: "PROSIS ${{ github.ref_name }}"
-          body: |
-            ## PROSIS ${{ github.ref_name }} — DeepProstate
-
-            ### Descarga según tu sistema operativo
-
-            | Sistema | Archivo | Instrucciones |
-            |---|---|---|
-            | **Windows 10/11** | `PROSIS-windows-x64-setup.exe` | Ejecutar el instalador, sigue el asistente |
-            | **macOS (Apple Silicon)** | `PROSIS-macos-arm64.dmg` | Abrir el DMG, arrastrar a Aplicaciones |
-            | **Linux x86-64** | `PROSIS-linux-x86_64.tar.gz` | Ver instrucciones abajo |
-
-            ### Linux
-            ```bash
-            tar -xzf PROSIS-linux-x86_64.tar.gz
-            bash linux_install.sh          # crea acceso directo en el menú
-            ./DeepProstate/DeepProstate    # o ejecutar directamente
-            ```
-
-            ### Configurar los modelos de IA
-            Los modelos **no se incluyen** en el instalador por su tamaño (varios GB).
-            Después de instalar, ve a **Settings → AI Models** y selecciona la carpeta
-            donde descargaste los modelos nnUNet.
-
-            > ⚠️ Esta build usa PyTorch **CPU-only**.
-            > Para aceleración GPU instala torch con tu versión CUDA:
-            > `pip install torch --index-url https://download.pytorch.org/whl/cu121`
-            > (solo necesario si ejecutas directamente desde Python, no aplica al instalador)
           draft: false
           prerelease: false
-          generate_release_notes: false
+          generate_release_notes: true
           files: release-assets/*
