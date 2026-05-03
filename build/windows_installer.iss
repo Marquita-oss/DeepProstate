@@ -35,10 +35,11 @@ OutputDir=..\dist
 OutputBaseFilename=PROSIS-{#MyAppVersion}-windows-setup
 SetupIconFile={#MyIconFile}
 
-; Compresión
-Compression=lzma2/ultra64
-SolidCompression=yes
-LZMANumBlockThreads=4
+; Compresion
+; lzma2/ultra64 requiere varios GB de RAM (falla en CI con 7 GB disponibles).
+; zip es ligero en memoria; el bundle ya ocupa 3-5 GB sin importar el algoritmo.
+Compression=zip
+SolidCompression=no
 
 ; Apariencia
 WizardStyle=modern
