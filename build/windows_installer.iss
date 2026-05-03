@@ -33,17 +33,15 @@ DefaultGroupName={#MyAppName}
 ; Salida
 OutputDir=..\dist
 OutputBaseFilename=PROSIS-{#MyAppVersion}-windows-setup
-SetupIconFile={#MyIconFile}
+; SetupIconFile: Pillow-generated ICOs are not always valid for InnoSetup.
+; The app exe itself carries the embedded icon — no need to repeat it here.
 
 ; Compresion
-; lzma2/ultra64 requiere varios GB de RAM (falla en CI con 7 GB disponibles).
-; zip es ligero en memoria; el bundle ya ocupa 3-5 GB sin importar el algoritmo.
 Compression=zip
 SolidCompression=no
 
 ; Apariencia
 WizardStyle=modern
-WizardSmallImageFile={#MyIconFile}
 
 ; Solo 64 bits (torch, vtk y nnUNet no tienen soporte 32-bit)
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -67,11 +65,10 @@ Name: "startmenuicon";  Description: "Create a &Start Menu shortcut";   GroupDes
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-; Acceso directo en el menú de inicio
-Name: "{group}\{#MyAppName}";              Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\deepprostate.ico"; Tasks: startmenuicon
-Name: "{group}\Uninstall {#MyAppName}";    Filename: "{uninstallexe}"
-; Acceso directo en el escritorio (opcional)
-Name: "{autodesktop}\{#MyAppName}";        Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\_internal\deepprostate.ico"; Tasks: desktopicon
+; InnoSetup extracts the icon directly from the exe — no IconFilename needed.
+Name: "{group}\{#MyAppName}";           Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppName}";     Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 ; Ofrece lanzar la aplicación al terminar la instalación

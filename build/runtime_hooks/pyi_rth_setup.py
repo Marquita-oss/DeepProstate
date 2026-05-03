@@ -1,12 +1,27 @@
 """
 PyInstaller runtime hook – runs before any user code.
 
-Sets environment variables required by Qt so the packaged app works
-without the user having to manually export/set QT_* variables.
+1. Isolates the frozen bundle from active Conda / virtualenv environments
+   so their site-packages cannot override the bundled modules.
+2. Sets Qt environment variables automatically.
 """
 
 import sys
 import os
+
+# ── Conda / virtualenv isolation ─────────────────────────────────────────────
+# When the user has a Conda base env or a virtualenv active, Python may add
+# their site-packages to sys.path BEFORE the bundle's _internal directory,
+# causing "module not found" or wrong-version errors inside the frozen app.
+if getattr(sys, 'frozen', False):
+    _bundle = sys._MEIPASS  # noqa: SLF001
+    # Keep only paths that are inside the bundle or are stdlib paths
+    sys.path = [p for p in sys.path if p.startswith(_bundle) or 'python3' in p.lower() or 'python312' in p.lower()]
+    # Prevent Conda from injecting its site-packages via PYTHONPATH
+    os.environ.pop('PYTHONPATH', None)
+    os.environ.pop('CONDA_PREFIX', None)
+    os.environ.pop('CONDA_DEFAULT_ENV', None)
+    os.environ.pop('VIRTUAL_ENV', None)
 
 # Windows windowed mode: make sure logging/print don't crash
 if sys.stdout is None:

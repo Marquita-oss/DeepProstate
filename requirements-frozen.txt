@@ -49,6 +49,9 @@ batchgenerators==0.25.1
 batchgeneratorsv2==0.3.0
 acvl-utils==0.2.5
 
+# Plotting (used by quantitative_analysis_panel and slice_histogram_widget)
+matplotlib==3.10.7
+
 # Data / utilities
 h5py==3.15.1
 python-dotenv==1.2.1

@@ -120,6 +120,14 @@ hiddenimports = [
     'acvl_utils',
     'batchgenerators',
     'batchgeneratorsv2',
+    # Matplotlib (used by quantitative_analysis_panel and slice_histogram_widget)
+    'matplotlib',
+    'matplotlib.pyplot',
+    'matplotlib.backends.backend_qt5agg',
+    'matplotlib.backends.backend_qtagg',
+    'matplotlib.backends.backend_pdf',
+    'matplotlib.figure',
+    'matplotlib.patches',
     # Utilities
     'yaml',
     'dotenv',
@@ -156,9 +164,8 @@ a = Analysis(
     excludes=[
         # GUI toolkits not used
         'tkinter', '_tkinter', 'tcl', 'tk',
-        # Data science tools not needed at runtime
-        'matplotlib', 'IPython', 'jupyter', 'notebook',
         # Dev/test/docs tools
+        'IPython', 'jupyter', 'notebook',
         'pytest', 'sphinx', 'docutils', 'black', 'flake8', 'mypy',
     ],
     win_no_prefer_redirects=False,
