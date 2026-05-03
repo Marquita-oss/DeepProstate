@@ -86,7 +86,7 @@ jobs:
           if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
           & $iscc build\windows_installer.iss
           $src = Get-ChildItem dist\PROSIS-*-windows-setup.exe | Select-Object -First 1
-          Rename-Item $src.FullName "dist\${{ matrix.artifact_name }}-setup.exe"
+          Move-Item $src.FullName "dist\${{ matrix.artifact_name }}-setup.exe"
 
       #  macOS
       - name: Create macOS DMG
