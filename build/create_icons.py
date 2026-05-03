@@ -127,7 +127,7 @@ def create_icns_linux(base_png: Path, icns_path: Path) -> None:
         if r.returncode == 0:
             print(f"  Created (basic): {icns_path}")
             return
-    print(f"  SKIP: .icns requires macOS iconutil  →  build on macOS for proper ICNS")
+    print("  SKIP: .icns requires macOS iconutil -> build on macOS for proper ICNS")
 
 
 def main() -> None:
@@ -137,9 +137,9 @@ def main() -> None:
     if not SVG_PATH.exists():
         sys.exit(f"ERROR: SVG not found: {SVG_PATH}")
 
-    # 1. High-res PNG base (512×512)
+    # 1. High-res PNG base (512x512)
     base_png = ICONS_DIR / "deepprostate_512.png"
-    print(f"\n[1/3] SVG → PNG {512}×{512} ...")
+    print(f"\n[1/3] SVG -> PNG 512x512 ...")
     if not svg_to_png(SVG_PATH, base_png, 512):
         sys.exit("ERROR: SVG conversion failed. Install inkscape or imagemagick.")
     print(f"  Created: {base_png}")
