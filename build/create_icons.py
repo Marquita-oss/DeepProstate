@@ -53,14 +53,21 @@ def _inkscape(svg: Path, png: Path, size: int) -> bool:
 
 
 def _imagemagick(svg: Path, png: Path, size: int) -> bool:
-    """Fallback: ImageMagick convert."""
-    exe = shutil.which("convert") or "convert"
-    cmd = [exe, "-background", "none", "-resize", f"{size}x{size}", str(svg), str(png)]
-    try:
-        r = subprocess.run(cmd, capture_output=True, timeout=60)
-        return r.returncode == 0 and png.exists()
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return False
+    """Fallback: ImageMagick. Tries 'magick' (v7, Windows) then 'convert' (v6, Linux)."""
+    for exe in filter(None, [shutil.which("magick"), shutil.which("convert")]):
+        # ImageMagick 7: magick <src> <dst>
+        # ImageMagick 6: convert -background none -resize NxN <src> <dst>
+        if "magick" in Path(exe).name:
+            cmd = [exe, "-background", "none", "-resize", f"{size}x{size}", str(svg), str(png)]
+        else:
+            cmd = [exe, "-background", "none", "-resize", f"{size}x{size}", str(svg), str(png)]
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=60)
+            if r.returncode == 0 and png.exists():
+                return True
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            continue
+    return False
 
 
 def svg_to_png(svg: Path, png: Path, size: int) -> bool:
@@ -137,8 +144,21 @@ def main() -> None:
     if not SVG_PATH.exists():
         sys.exit(f"ERROR: SVG not found: {SVG_PATH}")
 
-    # 1. High-res PNG base (512x512)
+    # If pre-built icons already exist (committed to repo), skip regeneration.
+    # This lets CI runners (Windows) use the committed icons when neither
+    # inkscape nor imagemagick is available.
     base_png = ICONS_DIR / "deepprostate_512.png"
+    ico_path = ICONS_DIR / "deepprostate.ico"
+    if base_png.exists() and ico_path.exists():
+        print(f"  Pre-built icons found in {ICONS_DIR} — skipping regeneration.")
+        print(f"  (Delete build/icons/ and re-run to force regeneration.)")
+        print("\nExisting icons:")
+        for f in sorted(ICONS_DIR.iterdir()):
+            if f.is_file():
+                print(f"  {f.name:40s}  {f.stat().st_size // 1024:>5} KB")
+        return
+
+    # 1. High-res PNG base (512x512)
     print(f"\n[1/3] SVG -> PNG 512x512 ...")
     if not svg_to_png(SVG_PATH, base_png, 512):
         sys.exit("ERROR: SVG conversion failed. Install inkscape or imagemagick.")
