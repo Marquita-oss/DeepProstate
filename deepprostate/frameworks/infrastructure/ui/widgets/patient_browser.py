@@ -4,7 +4,9 @@ infrastructure/ui/widgets/patient_browser.py
 Patient Browser Panel - Clean architecture implementation with specialized services.
 """
 
+import json
 import logging
+from pathlib import Path
 from typing import Dict, List, Optional, Any
 from PyQt6.QtWidgets import (
     QWidget,
@@ -24,7 +26,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QHeaderView,
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer, pyqtSlot
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer, pyqtSlot, QEvent
 from PyQt6.QtGui import QAction, QIcon, QFont
 
 from deepprostate.frameworks.infrastructure.storage.dicom_repository import (
@@ -66,8 +68,7 @@ class PatientTreeWidget(QTreeWidget):
 
     def _setup_tree(self):
         """Configures the tree widget."""
-        # Configure headers
-        self.setHeaderLabels(["Name", "Date", "Modality/Sequence", "Description"])
+        self._retranslate_headers()
         self.setAlternatingRowColors(True)
         self.setExpandsOnDoubleClick(True)
 
@@ -85,6 +86,19 @@ class PatientTreeWidget(QTreeWidget):
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+
+    def _retranslate_headers(self):
+        self.setHeaderLabels([
+            self.tr("Name"),
+            self.tr("Date"),
+            self.tr("Modality/Sequence"),
+            self.tr("Description"),
+        ])
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self._retranslate_headers()
+        super().changeEvent(event)
 
     def populate_tree(self, patient_data: Dict[str, Any]):
         """Populates the tree with patient data."""
@@ -224,9 +238,9 @@ class PatientTreeWidget(QTreeWidget):
 
         if has_masks and masks_count > 0:
             mask_item = QTreeWidgetItem(series_item)
-            mask_item.setText(0, f"{masks_count} Associated Mask(s)")
-            mask_item.setText(1, "Auto-detected")
-            mask_item.setText(2, "MASK")
+            mask_item.setText(0, self.tr("%1 Associated Mask(s)").replace("%1", str(masks_count)))
+            mask_item.setText(1, self.tr("Auto-detected"))
+            mask_item.setText(2, self.tr("MASK"))
 
             # Store mask paths for potential loading
             associated_masks = series_info.get("associated_masks", [])
@@ -338,18 +352,11 @@ class PatientTreeWidget(QTreeWidget):
         item_type = item_data.get("type")
 
         if item_type == "patient":
-            # Patient level: No actions needed (info available in Image Information panel)
-            menu.addAction("ℹ️ Info available in Image Information panel").setEnabled(
-                False
-            )
+            menu.addAction(self.tr("ℹ️ Info available in Image Information panel")).setEnabled(False)
         elif item_type == "study":
-            # Study level: Only functional loading action
-            menu.addAction(
-                "⚡ Load All Series", lambda: self._load_all_series(item_data)
-            )
+            menu.addAction(self.tr("⚡ Load All Series"), lambda: self._load_all_series(item_data))
         elif item_type == "series":
-            # Series level: Only functional loading action (info available in Image Information panel)
-            menu.addAction("📁 Load Series", lambda: self._load_series(item_data))
+            menu.addAction(self.tr("📁 Load Series"), lambda: self._load_series(item_data))
 
         if menu.actions():
             menu.exec(self.mapToGlobal(position))
@@ -462,6 +469,13 @@ class PatientBrowserPanel(QWidget):
         self.current_patient_data = {}
         self._current_search_criteria: Optional[SearchCriteria] = None
 
+        # Session persistence: save/restore loaded cases across restarts.
+        # Stored next to the DICOM repository so it survives app updates.
+        self._session_file: Path = (
+            Path(str(self._data_service.get_repository()._storage_path))
+            / "patient_session.json"
+        )
+
         # Setup UI and connections - EXACT same as original
         self._setup_ui()
         self._setup_connections()
@@ -477,80 +491,69 @@ class PatientBrowserPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setSpacing(5)
 
-        # Search and filter group - EXACT same styling
-        search_group = QGroupBox("Search & Filters ")
-        layout.addWidget(search_group)
+        # Search and filter group
+        self._grp_search = QGroupBox(self.tr("Search & Filters "))
+        layout.addWidget(self._grp_search)
 
-        search_layout = QVBoxLayout(search_group)
+        search_layout = QVBoxLayout(self._grp_search)
 
         # Search bar
         search_row = QHBoxLayout()
         search_layout.addLayout(search_row)
 
-        search_row.addWidget(QLabel("Search:"))
+        self._lbl_search = QLabel(self.tr("Search:"))
+        search_row.addWidget(self._lbl_search)
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Patient name, ID, ...")
+        self.search_edit.setPlaceholderText(self.tr("Patient name, ID, ..."))
         search_row.addWidget(self.search_edit)
 
-        # Import MedicalButton for EXACT same appearance
         try:
-            from deepprostate.frameworks.infrastructure.ui.components import (
-                MedicalButton,
-            )
-
-            self.search_button = MedicalButton(
-                text="🔍", button_type="default", size="compact"
-            )
+            from deepprostate.frameworks.infrastructure.ui.components import MedicalButton
+            self.search_button = MedicalButton(text="🔍", button_type="default", size="compact")
             self.search_button.setFixedWidth(40)
         except ImportError:
-            # Fallback if MedicalButton not available
             self.search_button = QPushButton("🔍")
             self.search_button.setFixedWidth(40)
 
         search_row.addWidget(self.search_button)
 
-        # Filters - EXACT same as original
+        # Filters
         filter_row = QHBoxLayout()
         search_layout.addLayout(filter_row)
 
-        filter_row.addWidget(QLabel("Modality:"))
+        self._lbl_modality = QLabel(self.tr("Modality:"))
+        filter_row.addWidget(self._lbl_modality)
         self.modality_filter = QComboBox()
-        self.modality_filter.addItems(["All", "CT", "MRI", "US", "XR", "PT"])
+        self.modality_filter.addItems([self.tr("All"), "CT", "MRI", "US", "XR", "PT"])
         self.modality_filter.setToolTip(
-            "Filter cases by imaging modality.\nNote: Single cases may contain multiple modalities/sequences\n(e.g., T1, T2, FLAIR, ADC for MRI studies)"
+            self.tr("Filter cases by imaging modality.\nNote: Single cases may contain multiple modalities/sequences\n(e.g., T1, T2, FLAIR, ADC for MRI studies)")
         )
         filter_row.addWidget(self.modality_filter)
 
-        # Clear filters button - EXACT same
-        self.clear_filters_button = QPushButton(" Clear")
-        self.clear_filters_button.setToolTip("Clear all search and filter criteria")
+        self.clear_filters_button = QPushButton(self.tr(" Clear"))
+        self.clear_filters_button.setToolTip(self.tr("Clear all search and filter criteria"))
         self.clear_filters_button.setFixedWidth(80)
         filter_row.addWidget(self.clear_filters_button)
 
-        # Filter status label - EXACT same styling
-        self.filter_status_label = QLabel(" All cases shown")
-        self.filter_status_label.setStyleSheet(
-            "color: #666; font-size: 10px; padding: 2px;"
-        )
+        self.filter_status_label = QLabel(self.tr(" All cases shown"))
+        self.filter_status_label.setStyleSheet("color: #666; font-size: 10px; padding: 2px;")
         search_layout.addWidget(self.filter_status_label)
 
-        # Multi-modal help text - EXACT same
-        help_text = QLabel(
-            " Cases may contain multiple modalities/sequences\n(e.g., MRI with T1, T2, FLAIR, ADC, DWI)"
+        self._help_text_label = QLabel(
+            self.tr(" Cases may contain multiple modalities/sequences\n(e.g., MRI with T1, T2, FLAIR, ADC, DWI)")
         )
-        help_text.setStyleSheet(
-            "color: #888; font-size: 9px; padding: 3px; font-style: italic;"
-        )
-        help_text.setWordWrap(True)
-        search_layout.addWidget(help_text)
+        self._help_text_label.setStyleSheet("color: #888; font-size: 9px; padding: 3px; font-style: italic;")
+        self._help_text_label.setWordWrap(True)
+        search_layout.addWidget(self._help_text_label)
 
-        # Refresh button
-        self.refresh_button = QPushButton(" Refresh")
+        self.refresh_button = QPushButton(self.tr(" Refresh"))
         search_layout.addWidget(self.refresh_button)
 
-        # Navigation tree - EXACT same
-        tree_group = QGroupBox("Patient Studies")
-        layout.addWidget(tree_group)
+        # Navigation tree
+        self._grp_patients = QGroupBox(self.tr("Patient Studies"))
+        layout.addWidget(self._grp_patients)
+
+        tree_group = self._grp_patients
 
         tree_layout = QVBoxLayout(tree_group)
 
@@ -619,8 +622,8 @@ class PatientBrowserPanel(QWidget):
         layout.addLayout(buttons_layout)
 
         # Button to clear cases
-        self.clear_button = QPushButton(" Clear All")
-        self.clear_button.setToolTip("Clear all loaded cases")
+        self.clear_button = QPushButton(self.tr(" Clear All"))
+        self.clear_button.setToolTip(self.tr("Clear all loaded cases"))
         buttons_layout.addWidget(self.clear_button)
 
     def _setup_connections(self):
@@ -667,12 +670,69 @@ class PatientBrowserPanel(QWidget):
         self._cleanup_timer.start(60000)  # Cleanup every minute
 
     def _load_initial_data(self):
-        """Loads initial data from the repository - EXACT same as original."""
-        # Do not load demo data by default - only show empty tree
-        empty_data = {"patients": {}}
-        self.current_patient_data = empty_data
-        self.patient_tree.populate_tree(empty_data)
-        self._logger.info("Patient Studies initialized - waiting for case to be loaded")
+        """Restore patient studies from the session file saved on the last close."""
+        try:
+            if self._session_file.exists():
+                with open(self._session_file, "r", encoding="utf-8") as f:
+                    patient_data = json.load(f)
+                # Basic sanity check
+                if "patients" not in patient_data:
+                    raise ValueError("Invalid session file format")
+                self.current_patient_data = patient_data
+                self.patient_tree.populate_tree(patient_data)
+                count = len(patient_data.get("patients", {}))
+                self._logger.info(
+                    f"Patient Studies: restored {count} patient(s) from previous session"
+                )
+            else:
+                empty_data = {"patients": {}}
+                self.current_patient_data = empty_data
+                self.patient_tree.populate_tree(empty_data)
+                self._logger.info("Patient Studies: no previous session found")
+        except Exception as e:
+            self._logger.error(f"Error restoring patient session: {e}")
+            empty_data = {"patients": {}}
+            self.current_patient_data = empty_data
+            self.patient_tree.populate_tree(empty_data)
+
+    def retranslate_ui(self) -> None:
+        """Re-apply translatable strings. Called automatically on QEvent::LanguageChange."""
+        self._grp_search.setTitle(self.tr("Search & Filters "))
+        self._lbl_search.setText(self.tr("Search:"))
+        self.search_edit.setPlaceholderText(self.tr("Patient name, ID, ..."))
+        self._lbl_modality.setText(self.tr("Modality:"))
+        self.modality_filter.setItemText(0, self.tr("All"))
+        self.modality_filter.setToolTip(
+            self.tr("Filter cases by imaging modality.\nNote: Single cases may contain multiple modalities/sequences\n(e.g., T1, T2, FLAIR, ADC for MRI studies)")
+        )
+        self.clear_filters_button.setText(self.tr(" Clear"))
+        self.clear_filters_button.setToolTip(self.tr("Clear all search and filter criteria"))
+        self.filter_status_label.setText(self.tr(" All cases shown"))
+        self._help_text_label.setText(
+            self.tr(" Cases may contain multiple modalities/sequences\n(e.g., MRI with T1, T2, FLAIR, ADC, DWI)")
+        )
+        self.refresh_button.setText(self.tr(" Refresh"))
+        self._grp_patients.setTitle(self.tr("Patient Studies"))
+        self.clear_button.setText(self.tr(" Clear All"))
+        self.clear_button.setToolTip(self.tr("Clear all loaded cases"))
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
+
+    def save_session(self) -> None:
+        """Persist current_patient_data to disk so it survives an app restart."""
+        try:
+            if not self.current_patient_data.get("patients"):
+                return  # nothing loaded — don't overwrite a valid previous session
+            self._session_file.parent.mkdir(parents=True, exist_ok=True)
+            with open(self._session_file, "w", encoding="utf-8") as f:
+                json.dump(self.current_patient_data, f, indent=2, ensure_ascii=False)
+            count = len(self.current_patient_data.get("patients", {}))
+            self._logger.info(f"Patient session saved ({count} patient(s))")
+        except Exception as e:
+            self._logger.error(f"Error saving patient session: {e}")
 
     # Delegate all business logic to services while maintaining exact UI behavior
     @pyqtSlot()
@@ -700,10 +760,12 @@ class PatientBrowserPanel(QWidget):
             # Update filter status - exact same format as original
             if filter_result.filter_applied:
                 self.filter_status_label.setText(
-                    f" Showing {filter_result.filtered_patients} of {filter_result.total_patients} patients"
+                    self.tr(" Showing %1 of %2 patients")
+                    .replace("%1", str(filter_result.filtered_patients))
+                    .replace("%2", str(filter_result.total_patients))
                 )
             else:
-                self.filter_status_label.setText(" All cases shown")
+                self.filter_status_label.setText(self.tr(" All cases shown"))
 
             self._current_search_criteria = criteria
 
@@ -721,12 +783,11 @@ class PatientBrowserPanel(QWidget):
     def _clear_all_filters(self):
         """Clear all filters - exact same behavior as original."""
         self.search_edit.clear()
-        self.modality_filter.setCurrentText("All")
+        self.modality_filter.setCurrentIndex(0)   # index 0 is always "All/Todos"
         self._current_search_criteria = None
 
-        # Show all data
         self.patient_tree.populate_tree(self.current_patient_data)
-        self.filter_status_label.setText(" All cases shown")
+        self.filter_status_label.setText(self.tr(" All cases shown"))
 
     @pyqtSlot()
     def _refresh_view(self):
@@ -789,7 +850,7 @@ class PatientBrowserPanel(QWidget):
 
         current_text = self.modality_filter.currentText()
         self.modality_filter.clear()
-        self.modality_filter.addItem("All")
+        self.modality_filter.addItem(self.tr("All"))
 
         for modality in sorted(modalities):
             self.modality_filter.addItem(modality)
@@ -834,8 +895,8 @@ class PatientBrowserPanel(QWidget):
         """Confirm and clear all cases."""
         reply = QMessageBox.question(
             self,
-            "Clear All Cases",
-            "Are you sure you want to clear all loaded cases?\nThis will free memory but you'll need to reload cases.",
+            self.tr("Clear All Cases"),
+            self.tr("Are you sure you want to clear all loaded cases?\nThis will free memory but you'll need to reload cases."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

@@ -56,6 +56,23 @@ class PatientDataManagementService:
     def get_current_patient_data(self) -> Dict[str, Any]:
         return self._current_patient_data
 
+    def load_from_repository_index(self) -> Dict[str, Any]:
+        """Populate _current_patient_data from the repository's persistent index.
+
+        Called once at startup to restore the previous session's patient list
+        without requiring the user to reload their DICOM studies manually.
+        """
+        try:
+            hierarchy = self._repository.get_all_patients_as_hierarchy()
+            self._current_patient_data = hierarchy
+            return hierarchy
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(
+                f"Error restoring patient data from repository: {e}"
+            )
+            return {"patients": {}}
+
     def transform_dicom_to_hierarchy(
         self, dicom_data: List[Dict[str, Any]]
     ) -> Dict[str, Any]:

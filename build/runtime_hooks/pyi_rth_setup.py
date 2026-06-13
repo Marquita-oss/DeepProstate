@@ -37,8 +37,10 @@ os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
 if sys.platform == "darwin":
     os.environ.setdefault("QT_MAC_WANTS_LAYER", "1")
 
-# Linux: prefer XCB if no platform plugin is set
-# Uncomment the line below only if you get "could not load the Qt platform plugin"
-# on a headless or Wayland system without XWayland.
-# if sys.platform.startswith('linux'):
-#     os.environ.setdefault('QT_QPA_PLATFORM', 'xcb')
+# Linux: force XCB as default platform plugin.
+# On fresh systems (Arch, Ubuntu, etc.) without a full desktop session
+# the Qt auto-detection often picks nothing and the app silently exits.
+# XCB works on any X11 or XWayland session. On pure Wayland without
+# XWayland, the user can override this by setting QT_QPA_PLATFORM=wayland.
+if sys.platform.startswith('linux'):
+    os.environ.setdefault('QT_QPA_PLATFORM', 'xcb')

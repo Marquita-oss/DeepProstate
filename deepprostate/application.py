@@ -34,6 +34,7 @@ from deepprostate.frameworks.infrastructure.coordination.workflow_orchestrator i
 )
 
 from deepprostate.frameworks.infrastructure.ui.main_window import MedicalMainWindow
+from deepprostate.frameworks.infrastructure.i18n import create_language_manager
 
 from deepprostate.frameworks.infrastructure.ui.components.medical_splash_screen import (
     SplashScreenManager,
@@ -304,6 +305,25 @@ class DeepProstateApplication:
 
         medical_stylesheet = create_medical_radiology_theme()
         self._qt_application.setStyleSheet(medical_stylesheet)
+
+        # Initialise the language manager and activate Spanish by default.
+        # Must be called after QApplication exists and before any widgets are shown.
+        try:
+            from deepprostate.frameworks.infrastructure.utils.resources_path import (
+                get_resource_path_manager,
+            )
+            translations_dir = (
+                get_resource_path_manager()._src_root
+                / "resources"
+                / "translations"
+            )
+            lm = create_language_manager(self._qt_application, translations_dir)
+            lm.set_language("es")
+        except Exception as _e:
+            import logging
+            logging.getLogger(__name__).warning(
+                f"Could not initialise language manager: {_e}"
+            )
 
     def _on_application_closing_requested(self) -> None:
         pass

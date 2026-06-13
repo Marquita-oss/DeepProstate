@@ -16,9 +16,11 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QApplication,
     QMenu,
+    QPushButton,
+    QSizeGrip,
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QRect
-from PyQt6.QtGui import QAction, QCloseEvent, QScreen
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QRect, QSize, QEvent
+from PyQt6.QtGui import QAction, QCloseEvent, QScreen, QIcon, QMouseEvent
 
 
 class _PersistentMenu(QMenu):
@@ -30,6 +32,238 @@ class _PersistentMenu(QMenu):
             action.trigger()
         else:
             super().mouseReleaseEvent(event)
+
+
+class CustomMenuBar(QMenuBar):
+    """QMenuBar with integrated window-control buttons on the right.
+
+    Replaces the OS title bar when the main window uses FramelessWindowHint.
+    Menus (File / Analysis / View / Help) stay on the left; minimize, maximize/
+    restore and close buttons appear on the right via setCornerWidget().
+
+    Icon colours adapt to the active palette automatically:
+      • Dark theme  → WindowText is near-white  → icons appear white
+      • Light theme → WindowText is near-black  → icons appear dark
+    The SVGs are rendered with QSvgRenderer and then tinted with the current
+    QPalette.WindowText colour via CompositionMode_SourceIn so no separate
+    dark/light SVG variants are needed.
+    """
+
+    # Uniform button geometry
+    _BTN_W  = 30
+    _BTN_H  = 26
+    _ICON_S = 14
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._main_window = None
+        self._btn_language   = None
+        self._btn_minimize   = None
+        self._btn_toggle_max = None
+        self._btn_close      = None
+        self._setup_controls()
+
+    # ── Icon helper ───────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _tinted_icon(svg_path: str, size: int, color) -> QIcon:
+        """Render *svg_path* at *size*×*size* and fill every pixel with *color*.
+
+        This works by:
+        1. Rendering the SVG into a transparent pixmap with QSvgRenderer.
+        2. Painting a solid rectangle over it in CompositionMode_SourceIn,
+           which keeps the alpha of the existing pixels and replaces the RGB.
+        Result: the shape of the icon in the requested colour.
+        """
+        from PyQt6.QtSvg import QSvgRenderer
+        from PyQt6.QtGui import QPainter, QPixmap
+
+        renderer = QSvgRenderer(svg_path)
+        if not renderer.isValid():
+            return QIcon()
+
+        base = QPixmap(size, size)
+        base.fill(Qt.GlobalColor.transparent)
+        p = QPainter(base)
+        renderer.render(p)
+        p.end()
+
+        tinted = QPixmap(size, size)
+        tinted.fill(Qt.GlobalColor.transparent)
+        p = QPainter(tinted)
+        p.drawPixmap(0, 0, base)
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+        p.fillRect(tinted.rect(), color)
+        p.end()
+
+        return QIcon(tinted)
+
+    def _icon_color(self):
+        """Foreground colour from the current application palette."""
+        from PyQt6.QtGui import QPalette
+        from PyQt6.QtWidgets import QApplication
+        return QApplication.palette().color(
+            QPalette.ColorGroup.Normal, QPalette.ColorRole.WindowText
+        )
+
+    # ── Build the corner widget ───────────────────────────────────────────────
+
+    def _setup_controls(self) -> None:
+        from deepprostate.frameworks.infrastructure.utils.resources_path import get_icon_path
+
+        self._icon_dir = lambda name: str(get_icon_path(name))
+
+        container = QWidget(self)
+        container.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        layout = QHBoxLayout(container)
+        layout.setContentsMargins(0, 0, 6, 0)
+        layout.setSpacing(1)
+
+        def _btn(object_name: str, tooltip: str) -> QPushButton:
+            b = QPushButton(container)
+            b.setFixedSize(self._BTN_W, self._BTN_H)
+            b.setIconSize(QSize(self._ICON_S, self._ICON_S))
+            b.setFlat(True)
+            b.setObjectName(object_name)
+            b.setToolTip(tooltip)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            return b
+
+        self._btn_language   = _btn("win_btn_language",  "Language / Idioma")
+        self._btn_minimize   = _btn("win_btn_minimize",  "Minimize")
+        self._btn_toggle_max = _btn("win_btn_maximize",  "Maximize")
+        self._btn_close      = _btn("win_btn_close",     "Close")
+
+        # Thin vertical separator between language selector and window controls
+        sep = QWidget(container)
+        sep.setFixedSize(1, 16)
+        sep.setObjectName("win_separator")
+
+        layout.addWidget(self._btn_language)
+        layout.addWidget(sep)
+        layout.addWidget(self._btn_minimize)
+        layout.addWidget(self._btn_toggle_max)
+        layout.addWidget(self._btn_close)
+
+        self.setCornerWidget(container, Qt.Corner.TopRightCorner)
+
+        # Hover: neutral semi-transparent for minimize/maximize; red for close.
+        # These work correctly on both dark and light themes.
+        container.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 3px;
+            }
+            QPushButton#win_btn_language:hover,
+            QPushButton#win_btn_minimize:hover,
+            QPushButton#win_btn_maximize:hover {
+                background-color: rgba(128, 128, 128, 55);
+            }
+            QPushButton#win_btn_close:hover {
+                background-color: rgba(196, 43, 43, 190);
+            }
+            QWidget#win_separator {
+                background-color: rgba(128, 128, 128, 80);
+            }
+        """)
+
+        # Paint icons with the current palette colour now; refresh on theme change.
+        self.refresh_icons()
+
+    # ── Icon refresh (called on palette/theme change) ─────────────────────────
+
+    def refresh_icons(self) -> None:
+        """Re-tint all icons with the current palette's WindowText colour."""
+        if self._btn_minimize is None:
+            return
+        c = self._icon_color()
+        s = self._ICON_S
+        self._btn_language.setIcon(
+            self._tinted_icon(self._icon_dir("language.svg"), s, c)
+        )
+        self._btn_minimize.setIcon(
+            self._tinted_icon(self._icon_dir("minimize.svg"), s, c)
+        )
+        self._btn_close.setIcon(
+            self._tinted_icon(self._icon_dir("close.svg"), s, c)
+        )
+        self.update_maximize_icon()
+
+    # ── Connect to the window ─────────────────────────────────────────────────
+
+    def connect_window(self, window) -> None:
+        """Bind buttons to *window*."""
+        self._main_window = window
+        self._btn_language.clicked.connect(self._show_language_menu)
+        self._btn_minimize.clicked.connect(window.showMinimized)
+        self._btn_close.clicked.connect(window.close)
+        self._btn_toggle_max.clicked.connect(self._toggle_maximized)
+        self.update_maximize_icon()
+
+    def _show_language_menu(self) -> None:
+        """Show a small popup menu to switch the application language."""
+        from PyQt6.QtWidgets import QMenu
+        from deepprostate.frameworks.infrastructure.i18n import get_language_manager
+
+        lm = get_language_manager()
+        if lm is None:
+            return
+
+        menu = QMenu(self)
+        current = lm.current_language()
+
+        for code, name in lm.available_languages().items():
+            action = menu.addAction(name)
+            action.setCheckable(True)
+            action.setChecked(code == current)
+            action.setData(code)
+
+        chosen = menu.exec(
+            self._btn_language.mapToGlobal(
+                self._btn_language.rect().bottomLeft()
+            )
+        )
+        if chosen and chosen.data() != current:
+            lm.set_language(chosen.data())
+
+    def _toggle_maximized(self) -> None:
+        if self._main_window is None:
+            return
+        if self._main_window.isMaximized():
+            self._main_window.showNormal()
+        else:
+            self._main_window.showMaximized()
+
+    def update_maximize_icon(self) -> None:
+        """Swap expand ↔ collapse icon to match the current window state."""
+        if self._btn_toggle_max is None:
+            return
+        c    = self._icon_color()
+        s    = self._ICON_S
+        maximized = self._main_window is not None and self._main_window.isMaximized()
+        name = "collapse.svg" if maximized else "expand.svg"
+        tip  = "Restore"     if maximized else "Maximize"
+        self._btn_toggle_max.setIcon(self._tinted_icon(self._icon_dir(name), s, c))
+        self._btn_toggle_max.setToolTip(tip)
+
+    # ── Drag-to-move ──────────────────────────────────────────────────────────
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        """Move the window when clicking empty areas of the menu bar."""
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self.actionAt(event.pos()) is None:
+                win_handle = self.window().windowHandle()
+                if win_handle:
+                    win_handle.startSystemMove()
+                    return
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        """Double-click toggles maximized state."""
+        if event.button() == Qt.MouseButton.LeftButton and self._main_window:
+            self._toggle_maximized()
+        super().mouseDoubleClickEvent(event)
 
 
 from deepprostate.frameworks.infrastructure.di.medical_service_container import (
@@ -169,25 +403,25 @@ class MedicalMainWindow(QMainWindow):
 
         sidebar.add_panel(
             "ai_analysis",
-            "AI Analysis",
+            self.tr("AI Analysis"),
             ai_panel,
             QIcon(str(get_icon_path("ai_analysis.svg"))),
         )
         sidebar.add_panel(
             "manual_editing",
-            "Manual Editing",
+            self.tr("Manual Editing"),
             manual_panel,
             QIcon(str(get_icon_path("manual_editing.svg"))),
         )
         sidebar.add_panel(
             "quantitative",
-            "Quantitative Analysis",
+            self.tr("Quantitative Analysis"),
             quant_panel,
             QIcon(str(get_icon_path("quantitative_analysis.svg"))),
         )
         sidebar.add_panel(
             "image_info",
-            "Image Information",
+            self.tr("Image Information"),
             image_info_panel,
             QIcon(str(get_icon_path("image_information.svg"))),
         )
@@ -211,6 +445,17 @@ class MedicalMainWindow(QMainWindow):
     def _setup_main_window(self) -> None:
         self.setWindowTitle("DeepProstate")
 
+        # Remove the OS title bar and replace it with the custom menu bar that
+        # embeds minimize / maximize / close buttons on its right side.
+        self.setWindowFlags(
+            Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
+        )
+
+        # Install the custom menu bar BEFORE _setup_menu_system() runs so that
+        # self.menuBar() inside that method returns our CustomMenuBar instance.
+        self._custom_menubar = CustomMenuBar(self)
+        self.setMenuBar(self._custom_menubar)
+
         # Calculate adaptive window size based on screen resolution
         window_geometry = self._calculate_adaptive_window_size()
 
@@ -222,6 +467,10 @@ class MedicalMainWindow(QMainWindow):
 
         self._create_main_layout()
         self._apply_medical_window_theme()
+
+        # Add a resize grip to the bottom-right corner (lost with FramelessWindowHint)
+        self._size_grip = QSizeGrip(self)
+        self._size_grip.setFixedSize(16, 16)
 
     def _calculate_adaptive_window_size(self) -> QRect:
         """
@@ -345,65 +594,69 @@ class MedicalMainWindow(QMainWindow):
     def _setup_menu_system(self) -> None:
         menubar = self.menuBar()
 
-        file_menu = menubar.addMenu("&File")
+        # ── File ──────────────────────────────────────────────────────────────
+        self._menu_file = menubar.addMenu(self.tr("&File"))
 
-        open_dicom_action = QAction("Open &Medical Image File(s)...", self)
-        open_dicom_action.setShortcut("Ctrl+O")
-        open_dicom_action.setToolTip(
-            "Open single or multiple medical image files (supports multi-modal studies)"
+        self._action_open_dicom = QAction(self.tr("Open &Medical Image File(s)..."), self)
+        self._action_open_dicom.setShortcut("Ctrl+O")
+        self._action_open_dicom.setToolTip(
+            self.tr("Open single or multiple medical image files (supports multi-modal studies)")
         )
-        open_dicom_action.triggered.connect(self._on_open_dicom_file)
-        file_menu.addAction(open_dicom_action)
+        self._action_open_dicom.triggered.connect(self._on_open_dicom_file)
+        self._menu_file.addAction(self._action_open_dicom)
 
-        open_study_action = QAction("Open Multi-Modal &Study Directory...", self)
-        open_study_action.setShortcut("Ctrl+Shift+O")
-        open_study_action.setToolTip(
-            "Open directory containing multi-modal study (CT, MRI sequences, etc.)"
+        self._action_open_study = QAction(self.tr("Open Multi-Modal &Study Directory..."), self)
+        self._action_open_study.setShortcut("Ctrl+Shift+O")
+        self._action_open_study.setToolTip(
+            self.tr("Open directory containing multi-modal study (CT, MRI sequences, etc.)")
         )
-        open_study_action.triggered.connect(self._on_open_medical_study)
-        file_menu.addAction(open_study_action)
+        self._action_open_study.triggered.connect(self._on_open_medical_study)
+        self._menu_file.addAction(self._action_open_study)
 
-        file_menu.addSeparator()
+        self._menu_file.addSeparator()
 
-        exit_action = QAction("E&xit", self)
-        exit_action.setShortcut("Ctrl+Q")
-        exit_action.triggered.connect(self.close)
-        file_menu.addAction(exit_action)
+        self._action_exit = QAction(self.tr("E&xit"), self)
+        self._action_exit.setShortcut("Ctrl+Q")
+        self._action_exit.triggered.connect(self.close)
+        self._menu_file.addAction(self._action_exit)
 
-        analysis_menu = menubar.addMenu("&Analysis")
+        # ── Analysis ──────────────────────────────────────────────────────────
+        self._menu_analysis = menubar.addMenu(self.tr("&Analysis"))
 
-        full_ai_analysis_action = QAction("&Run Full AI Analysis", self)
-        full_ai_analysis_action.setShortcut("Ctrl+A")
-        full_ai_analysis_action.triggered.connect(self._on_run_full_ai_analysis)
-        analysis_menu.addAction(full_ai_analysis_action)
+        self._action_full_ai = QAction(self.tr("&Run Full AI Analysis"), self)
+        self._action_full_ai.setShortcut("Ctrl+A")
+        self._action_full_ai.triggered.connect(self._on_run_full_ai_analysis)
+        self._menu_analysis.addAction(self._action_full_ai)
 
-        view_menu = menubar.addMenu("&View")
+        # ── View ──────────────────────────────────────────────────────────────
+        self._menu_view = menubar.addMenu(self.tr("&View"))
 
         self._panel_visibility_actions: Dict[str, QAction] = {}
         self._section_visibility_actions: Dict[str, Dict[str, QAction]] = {}
+        self._panel_menus: Dict[str, QMenu] = {}
 
+        # Keys map to tr() calls in retranslateUi(); use English here as source.
         panel_toggle_specs = [
-            ("ai_analysis", "AI &Analysis", "Ctrl+1"),
-            ("manual_editing", "&Manual Editing", "Ctrl+2"),
-            ("quantitative", "&Quantitative Analysis", "Ctrl+3"),
-            ("image_info", "&Image Information", "Ctrl+4"),
+            ("ai_analysis",    "AI &Analysis",           "Ctrl+1"),
+            ("manual_editing", "&Manual Editing",         "Ctrl+2"),
+            ("quantitative",   "&Quantitative Analysis",  "Ctrl+3"),
+            ("image_info",     "&Image Information",      "Ctrl+4"),
         ]
 
         sidebar = self._ui_components.right_panel
         sidebar_panels = getattr(sidebar, "_panels", {}) if sidebar else {}
 
         for panel_id, label, shortcut in panel_toggle_specs:
-            panel_menu = _PersistentMenu(label, self)
-            view_menu.addMenu(panel_menu)
+            panel_menu = _PersistentMenu(self.tr(label), self)
+            self._menu_view.addMenu(panel_menu)
+            self._panel_menus[panel_id] = panel_menu
 
-            show_action = QAction("Show Panel", self)
+            show_action = QAction(self.tr("Show Panel"), self)
             show_action.setShortcut(shortcut)
             show_action.setCheckable(True)
             show_action.setChecked(False)
             show_action.triggered.connect(
-                lambda checked, pid=panel_id: self._on_toggle_panel_visibility(
-                    pid, checked
-                )
+                lambda checked, pid=panel_id: self._on_toggle_panel_visibility(pid, checked)
             )
             panel_menu.addAction(show_action)
             self._panel_visibility_actions[panel_id] = show_action
@@ -417,9 +670,8 @@ class MedicalMainWindow(QMainWindow):
                     sec_action.setCheckable(True)
                     sec_action.setChecked(True)
                     sec_action.triggered.connect(
-                        lambda checked, pw=panel_widget, sid=section_id: pw.set_section_visible(
-                            sid, checked
-                        )
+                        lambda checked, pw=panel_widget, sid=section_id:
+                            pw.set_section_visible(sid, checked)
                     )
                     panel_menu.addAction(sec_action)
                     self._section_visibility_actions[panel_id][section_id] = sec_action
@@ -428,30 +680,101 @@ class MedicalMainWindow(QMainWindow):
             for panel_id, _, _ in panel_toggle_specs:
                 sidebar.set_panel_visibility(panel_id, False)
 
-        view_menu.addSeparator()
+        self._menu_view.addSeparator()
 
-        histogram_action = QAction("&Intensity Histogram (Quad View)", self)
-        histogram_action.setCheckable(True)
-        histogram_action.setChecked(False)
-        histogram_action.setToolTip(
-            "Show slice intensity histogram in the Quad View 4th quadrant"
+        self._histogram_action = QAction(
+            self.tr("&Intensity Histogram (Quad View)"), self
         )
-        histogram_action.triggered.connect(self._on_toggle_histogram)
-        view_menu.addAction(histogram_action)
-        self._histogram_action = histogram_action
+        self._histogram_action.setCheckable(True)
+        self._histogram_action.setChecked(False)
+        self._histogram_action.setToolTip(
+            self.tr("Show slice intensity histogram in the Quad View 4th quadrant")
+        )
+        self._histogram_action.triggered.connect(self._on_toggle_histogram)
+        self._menu_view.addAction(self._histogram_action)
 
-        view_menu.addSeparator()
+        self._menu_view.addSeparator()
 
-        dev_view_action = QAction("&Development View", self)
-        dev_view_action.setCheckable(True)
-        dev_view_action.triggered.connect(self._on_toggle_development_view)
-        view_menu.addAction(dev_view_action)
+        self._action_dev_view = QAction(self.tr("&Development View"), self)
+        self._action_dev_view.setCheckable(True)
+        self._action_dev_view.triggered.connect(self._on_toggle_development_view)
+        self._menu_view.addAction(self._action_dev_view)
 
-        help_menu = menubar.addMenu("&Help")
+        # ── Help ──────────────────────────────────────────────────────────────
+        self._menu_help = menubar.addMenu(self.tr("&Help"))
 
-        about_action = QAction("&About", self)
-        about_action.triggered.connect(self._on_show_about)
-        help_menu.addAction(about_action)
+        self._action_about = QAction(self.tr("&About"), self)
+        self._action_about.triggered.connect(self._on_show_about)
+        self._menu_help.addAction(self._action_about)
+
+        # Connect the window-control buttons now that the window is fully set up.
+        if isinstance(menubar, CustomMenuBar):
+            menubar.connect_window(self)
+
+    def retranslateUi(self) -> None:
+        """Re-apply all translatable strings.  Called by changeEvent on LanguageChange."""
+        self.setWindowTitle(self.tr("DeepProstate"))
+
+        self._menu_file.setTitle(self.tr("&File"))
+        self._action_open_dicom.setText(self.tr("Open &Medical Image File(s)..."))
+        self._action_open_dicom.setToolTip(
+            self.tr("Open single or multiple medical image files (supports multi-modal studies)")
+        )
+        self._action_open_study.setText(self.tr("Open Multi-Modal &Study Directory..."))
+        self._action_open_study.setToolTip(
+            self.tr("Open directory containing multi-modal study (CT, MRI sequences, etc.)")
+        )
+        self._action_exit.setText(self.tr("E&xit"))
+
+        self._menu_analysis.setTitle(self.tr("&Analysis"))
+        self._action_full_ai.setText(self.tr("&Run Full AI Analysis"))
+
+        self._menu_view.setTitle(self.tr("&View"))
+        panel_labels = {
+            "ai_analysis":    "AI &Analysis",
+            "manual_editing": "&Manual Editing",
+            "quantitative":   "&Quantitative Analysis",
+            "image_info":     "&Image Information",
+        }
+        for panel_id, label in panel_labels.items():
+            if panel_id in self._panel_menus:
+                self._panel_menus[panel_id].setTitle(self.tr(label))
+            if panel_id in self._panel_visibility_actions:
+                self._panel_visibility_actions[panel_id].setText(self.tr("Show Panel"))
+
+        self._histogram_action.setText(self.tr("&Intensity Histogram (Quad View)"))
+        self._histogram_action.setToolTip(
+            self.tr("Show slice intensity histogram in the Quad View 4th quadrant")
+        )
+        self._action_dev_view.setText(self.tr("&Development View"))
+
+        self._menu_help.setTitle(self.tr("&Help"))
+        self._action_about.setText(self.tr("&About"))
+
+        # Retranslate section visibility actions inside each panel submenu.
+        # Section labels come from each panel's get_sections() which uses that
+        # widget's own tr() — so we call panel_widget.get_sections() after the
+        # language change to get freshly translated names.
+        if hasattr(self, "_section_visibility_actions"):
+            sidebar = getattr(self._ui_components, "right_panel", None)
+            sidebar_panels = getattr(sidebar, "_panels", {}) if sidebar else {}
+            for panel_id, sections in self._section_visibility_actions.items():
+                panel_widget = sidebar_panels.get(panel_id)
+                if panel_widget and hasattr(panel_widget, "get_sections"):
+                    translated_sections = panel_widget.get_sections()
+                    for section_id, action in sections.items():
+                        action.setText(translated_sections.get(section_id, section_id))
+
+        # Retranslate sidebar panel names (tooltips and expanded header)
+        if self._ui_components and self._ui_components.right_panel:
+            sidebar = self._ui_components.right_panel
+            if hasattr(sidebar, "retranslate_panel_names"):
+                sidebar.retranslate_panel_names({
+                    "ai_analysis":    self.tr("AI Analysis"),
+                    "manual_editing": self.tr("Manual Editing"),
+                    "quantitative":   self.tr("Quantitative Analysis"),
+                    "image_info":     self.tr("Image Information"),
+                })
 
     def _setup_status_system(self) -> None:
         status_bar = self.statusBar()
@@ -493,10 +816,37 @@ class MedicalMainWindow(QMainWindow):
 
         self._setup_segmentation_synchronization()
 
+    def changeEvent(self, event) -> None:
+        """Handle window-state, palette and language change events."""
+        if hasattr(self, "_custom_menubar"):
+            if event.type() == QEvent.Type.WindowStateChange:
+                self._custom_menubar.update_maximize_icon()
+            elif event.type() == QEvent.Type.PaletteChange:
+                self._custom_menubar.refresh_icons()
+
+        if event.type() == QEvent.Type.LanguageChange:
+            # Qt broadcasts this after QApplication.installTranslator() —
+            # re-apply all tr() calls so every menu string updates instantly.
+            if hasattr(self, "_menu_file"):   # guard: menus already built
+                self.retranslateUi()
+
+        super().changeEvent(event)
+
+    def resizeEvent(self, event) -> None:
+        """Keep the resize grip in the bottom-right corner."""
+        super().resizeEvent(event)
+        if hasattr(self, "_size_grip"):
+            self._size_grip.move(
+                self.width()  - self._size_grip.width(),
+                self.height() - self._size_grip.height(),
+            )
+            self._size_grip.raise_()
+
     def _apply_medical_window_theme(self) -> None:
         self.setStyleSheet(
             """
             QMainWindow {
+                border: 1px solid #3a3a3a;
             }
             QMenuBar::item:selected {
                 background-color: palette(highlight);
@@ -1672,3 +2022,11 @@ class MedicalMainWindow(QMainWindow):
             if reply == QMessageBox.StandardButton.No:
                 event.ignore()
                 return
+
+        # Persist the patient browser state so it can be restored on next launch.
+        if (
+            self._ui_components
+            and self._ui_components.patient_browser
+            and hasattr(self._ui_components.patient_browser, "save_session")
+        ):
+            self._ui_components.patient_browser.save_session()

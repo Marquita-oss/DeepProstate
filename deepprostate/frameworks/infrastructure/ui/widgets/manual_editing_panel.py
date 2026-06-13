@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import (
     QColorDialog,
 )
 from PyQt6.QtGui import QColor, QBrush
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QEvent
 from PyQt6.QtGui import QFont, QKeySequence, QShortcut
 import logging
 from typing import Optional, Dict, Any, List
@@ -134,11 +134,10 @@ class ManualEditingPanel(QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(12)
 
-        # Panel title
-        title_label = QLabel("🛠️ Manual Editing Tools")
-        title_label.setFont(QFont("Arial", 12, QFont.Weight.Bold))
-        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title_label)
+        self._title_label = QLabel(self.tr("🛠️ Manual Editing Tools"))
+        self._title_label.setFont(QFont("Arial", 12, QFont.Weight.Bold))
+        self._title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self._title_label)
 
         layout.addWidget(self._create_separator())
 
@@ -152,10 +151,10 @@ class ManualEditingPanel(QWidget):
         )
 
         measurement_tab = self._create_measurement_tab()
-        self._tab_widget.addTab(measurement_tab, "📏 Measurements")
+        self._tab_widget.addTab(measurement_tab, self.tr("📏 Measurements"))
 
         segmentation_tab = self._create_segmentation_tab()
-        self._tab_widget.addTab(segmentation_tab, "🎨 Segmentation")
+        self._tab_widget.addTab(segmentation_tab, self.tr("🎨 Segmentation"))
 
         layout.addWidget(self._tab_widget)
         layout.addWidget(self._create_separator())
@@ -207,19 +206,19 @@ class ManualEditingPanel(QWidget):
         tools_layout = QHBoxLayout()
         self._tool_button_group = QButtonGroup()
 
-        self._distance_radio = QPushButton("📏 Distance")
+        self._distance_radio = QPushButton(self.tr("📏 Distance"))
         self._distance_radio.setCheckable(True)
         self._distance_radio.clicked.connect(lambda: self._on_tool_selected("distance"))
         self._tool_button_group.addButton(self._distance_radio, 0)
         tools_layout.addWidget(self._distance_radio)
 
-        self._angle_radio = QPushButton("📐 Angle")
+        self._angle_radio = QPushButton(self.tr("📐 Angle"))
         self._angle_radio.setCheckable(True)
         self._angle_radio.clicked.connect(lambda: self._on_tool_selected("angle"))
         self._tool_button_group.addButton(self._angle_radio, 1)
         tools_layout.addWidget(self._angle_radio)
 
-        self._roi_radio = QPushButton("⬛ ROI")
+        self._roi_radio = QPushButton(self.tr("⬛ ROI"))
         self._roi_radio.setCheckable(True)
         self._roi_radio.clicked.connect(lambda: self._on_tool_selected("roi"))
         self._tool_button_group.addButton(self._roi_radio, 2)
@@ -227,8 +226,7 @@ class ManualEditingPanel(QWidget):
 
         layout.addLayout(tools_layout)
 
-        # Dynamic instruction label
-        self._dynamic_status_label = QLabel("Select a measurement tool above")
+        self._dynamic_status_label = QLabel(self.tr("Select a measurement tool above"))
         self._dynamic_status_label.setStyleSheet(
             "color: #666; font-style: italic; padding: 8px; text-align: center;"
         )
@@ -238,7 +236,7 @@ class ManualEditingPanel(QWidget):
         # Table controls row: filter toggle + export button
         table_controls = QHBoxLayout()
 
-        self._show_all_slices_cb = QCheckBox("Show all slices")
+        self._show_all_slices_cb = QCheckBox(self.tr("Show all slices"))
         self._show_all_slices_cb.setChecked(False)
         self._show_all_slices_cb.setToolTip(
             "When checked, measurements from every slice are listed"
@@ -248,8 +246,9 @@ class ManualEditingPanel(QWidget):
 
         table_controls.addStretch()
 
-        export_btn = QPushButton("⬇ Export CSV")
-        export_btn.setToolTip("Export measurements to a CSV file")
+        self._export_measurements_btn = QPushButton(self.tr("⬇ Export CSV"))
+        export_btn = self._export_measurements_btn
+        export_btn.setToolTip(self.tr("Export measurements to a CSV file"))
         export_btn.setFixedHeight(24)
         export_btn.clicked.connect(self._export_measurements_to_csv)
         table_controls.addWidget(export_btn)
@@ -294,19 +293,19 @@ class ManualEditingPanel(QWidget):
                 selected_tool.activate()
 
                 instructions = {
-                    "distance": "Click two points to measure distance",
-                    "angle": "Click three points to measure angle",
-                    "roi": "Draw a region of interest on the image",
+                    "distance": self.tr("Click two points to measure distance"),
+                    "angle":    self.tr("Click three points to measure angle"),
+                    "roi":      self.tr("Draw a region of interest on the image"),
                 }
                 self._dynamic_status_label.setText(
-                    instructions.get(tool_name, "Tool active")
+                    instructions.get(tool_name, self.tr("Tool active"))
                 )
                 self._dynamic_status_label.setStyleSheet(
                     "color: #27AE60; font-weight: bold; padding: 8px; text-align: center;"
                 )
             else:
                 selected_tool.deactivate()
-                self._dynamic_status_label.setText("Select a measurement tool above")
+                self._dynamic_status_label.setText(self.tr("Select a measurement tool above"))
                 self._dynamic_status_label.setStyleSheet(
                     "color: #666; font-style: italic; padding: 8px; text-align: center;"
                 )
@@ -370,42 +369,42 @@ class ManualEditingPanel(QWidget):
         layout = QHBoxLayout()
 
         # Button to intelligently deactivate tools
-        deactivate_all_button = QPushButton("⏹️ Deactivate All")
-        deactivate_all_button.setToolTip(
-            "Smart deactivation:\n"
-            "• In Measurements tab: deactivates measurement tools\n"
-            "• In Segmentation tab: deactivates segmentation tools + resets view\n"
-            "• If both types active: deactivates all tools\n"
-            "• Hotkey: Escape"
+        self._deactivate_all_button = QPushButton(self.tr("⏹️ Deactivate All"))
+        self._deactivate_all_button.setToolTip(
+            self.tr("Smart deactivation:\n"
+                    "• In Measurements tab: deactivates measurement tools\n"
+                    "• In Segmentation tab: deactivates segmentation tools + resets view\n"
+                    "• If both types active: deactivates all tools\n"
+                    "• Hotkey: Escape")
         )
-        deactivate_all_button.clicked.connect(self.deactivate_all_tools)
-        layout.addWidget(deactivate_all_button)
+        self._deactivate_all_button.clicked.connect(self.deactivate_all_tools)
+        layout.addWidget(self._deactivate_all_button)
 
         layout.addStretch()
 
-        # Button to permanently clear data
-        clear_all_button = QPushButton("🗑️ Clear All")
-        clear_all_button.setToolTip(
-            "⚠️ PERMANENTLY delete all data:\n"
-            "• All measurements (distances, angles, ROIs)\n"
-            "• All segmentation edits\n"
-            "• Requires confirmation - action cannot be undone"
+        self._clear_all_button = QPushButton(self.tr("🗑️ Clear All"))
+        self._clear_all_button.setToolTip(
+            self.tr("⚠️ PERMANENTLY delete all data:\n"
+                    "• All measurements (distances, angles, ROIs)\n"
+                    "• All segmentation edits\n"
+                    "• Requires confirmation - action cannot be undone")
         )
-        clear_all_button.clicked.connect(self._clear_all)
-        layout.addWidget(clear_all_button)
+        self._clear_all_button.clicked.connect(self._clear_all)
+        layout.addWidget(self._clear_all_button)
 
         return layout
 
     def _create_active_segmentation_selector(self) -> QWidget:
         """Creates the active segmentation selector."""
-        group = QGroupBox("✏️ Edit Target")
+        self._grp_edit_target = QGroupBox(self.tr("✏️ Edit Target"))
+        group = self._grp_edit_target
         outer = QVBoxLayout(group)
 
         # Top row: selector + visibility + color
         layout = QHBoxLayout()
 
         self._segmentation_selector = QComboBox()
-        self._segmentation_selector.addItem("No segmentation loaded")
+        self._segmentation_selector.addItem(self.tr("No segmentation loaded"))
         self._segmentation_selector.setMinimumWidth(150)
         self._segmentation_selector.currentTextChanged.connect(
             self._on_segmentation_selection_changed
@@ -416,23 +415,24 @@ class ManualEditingPanel(QWidget):
         self._visibility_button.setCheckable(True)
         self._visibility_button.setChecked(False)
         self._visibility_button.setFixedSize(55, 25)
-        self._visibility_button.setToolTip("Toggle segmentation visibility")
+        self._visibility_button.setToolTip(self.tr("Toggle segmentation visibility"))
         self._visibility_button.clicked.connect(self._toggle_visibility)
         layout.addWidget(self._visibility_button)
 
         self._color_button = QPushButton("🎨")
         self._color_button.setFixedSize(55, 25)
-        self._color_button.setToolTip("Change segmentation color")
+        self._color_button.setToolTip(self.tr("Change segmentation color"))
         self._color_button.clicked.connect(self._change_color)
         layout.addWidget(self._color_button)
 
         outer.addLayout(layout)
 
         # Second row: New Annotation button
-        new_btn = QPushButton("➕ New Annotation")
+        self._new_annotation_btn = QPushButton(self.tr("➕ New Annotation"))
+        new_btn = self._new_annotation_btn
         new_btn.setToolTip(
-            "Create a new empty mask to draw on from scratch.\n"
-            "An image must be loaded first."
+            self.tr("Create a new empty mask to draw on from scratch.\n"
+                    "An image must be loaded first.")
         )
         new_btn.clicked.connect(self._create_new_annotation)
         outer.addWidget(new_btn)
@@ -441,25 +441,26 @@ class ManualEditingPanel(QWidget):
 
     def _create_grouped_editing_tools(self) -> QWidget:
         """Creates grouped editing tools."""
-        group = QGroupBox("🛠️ Editing Tools")
+        self._grp_editing_tools = QGroupBox(self.tr("🛠️ Editing Tools"))
+        group = self._grp_editing_tools
         layout = QGridLayout(group)
         layout.setSpacing(8)
 
-        self._brush_button = QPushButton("🖌️ Brush")
+        self._brush_button = QPushButton(self.tr("🖌️ Brush"))
         self._brush_button.setCheckable(True)
         self._brush_button.clicked.connect(
             lambda: self._toggle_tool_activation("brush")
         )
         layout.addWidget(self._brush_button, 0, 0)
 
-        self._eraser_button = QPushButton("🧽 Eraser")
+        self._eraser_button = QPushButton(self.tr("🧽 Eraser"))
         self._eraser_button.setCheckable(True)
         self._eraser_button.clicked.connect(
             lambda: self._toggle_tool_activation("eraser")
         )
         layout.addWidget(self._eraser_button, 0, 1)
 
-        self._fill_button = QPushButton("🪣 Fill")
+        self._fill_button = QPushButton(self.tr("🪣 Fill"))
         self._fill_button.setCheckable(True)
         self._fill_button.clicked.connect(lambda: self._toggle_tool_activation("fill"))
         layout.addWidget(self._fill_button, 1, 0, 1, 2)
@@ -468,12 +469,14 @@ class ManualEditingPanel(QWidget):
 
     def _create_contextual_tool_settings(self) -> QWidget:
         """Creates contextual settings based on active tool."""
-        group = QGroupBox("⚙️ Tool Settings")
+        self._grp_tool_settings = QGroupBox(self.tr("⚙️ Tool Settings"))
+        group = self._grp_tool_settings
         layout = QVBoxLayout(group)
 
         # Size configuration (common for brush and eraser)
         size_layout = QHBoxLayout()
-        size_layout.addWidget(QLabel("Size:"))
+        self._lbl_size = QLabel(self.tr("Size:"))
+        size_layout.addWidget(self._lbl_size)
 
         self._size_slider = QSlider(Qt.Orientation.Horizontal)
         self._size_slider.setRange(1, 50)
@@ -496,13 +499,14 @@ class ManualEditingPanel(QWidget):
         layout.addWidget(sep)
 
         opacity_row = QHBoxLayout()
-        opacity_row.addWidget(QLabel("Opacity:"))
+        self._lbl_opacity = QLabel(self.tr("Opacity:"))
+        opacity_row.addWidget(self._lbl_opacity)
 
         self._overlay_opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self._overlay_opacity_slider.setRange(0, 100)
         self._overlay_opacity_slider.setValue(60)
         self._overlay_opacity_slider.setToolTip(
-            "Overlay transparency for the selected segmentation"
+            self.tr("Overlay transparency for the selected segmentation")
         )
         self._overlay_opacity_slider.valueChanged.connect(
             self._on_overlay_opacity_changed
@@ -513,12 +517,12 @@ class ManualEditingPanel(QWidget):
         self._opacity_value_label.setMinimumWidth(35)
         opacity_row.addWidget(self._opacity_value_label)
 
-        self._contour_button = QPushButton("◯ Contour")
+        self._contour_button = QPushButton(self.tr("◯ Contour"))
         self._contour_button.setCheckable(True)
         self._contour_button.setFixedHeight(24)
         self._contour_button.setToolTip(
-            "Show only the outline of the segmentation.\n"
-            "Toggle off to restore the filled view."
+            self.tr("Show only the outline of the segmentation.\n"
+                    "Toggle off to restore the filled view.")
         )
         self._contour_button.toggled.connect(self._on_contour_toggled)
         opacity_row.addWidget(self._contour_button)
@@ -532,20 +536,21 @@ class ManualEditingPanel(QWidget):
 
     def _create_segmentation_actions(self) -> QWidget:
         """Creates segmentation control actions."""
-        group = QGroupBox("🔄 Actions")
+        self._grp_actions = QGroupBox(self.tr("🔄 Actions"))
+        group = self._grp_actions
         group.setVisible(True)  # Force visible
         layout = QHBoxLayout(group)
 
         # History
         self._undo_button = QPushButton("↶")
-        self._undo_button.setToolTip("Undo last edit")
+        self._undo_button.setToolTip(self.tr("Undo last edit"))
         self._undo_button.setFixedSize(35, 25)
         self._undo_button.clicked.connect(self._undo_action)
         self._undo_button.setVisible(True)  # Force visible
         layout.addWidget(self._undo_button)
 
         self._redo_button = QPushButton("↷")
-        self._redo_button.setToolTip("Redo last edit")
+        self._redo_button.setToolTip(self.tr("Redo last edit"))
         self._redo_button.setFixedSize(35, 25)
         self._redo_button.clicked.connect(self._redo_action)
         self._redo_button.setVisible(True)  # Force visible
@@ -554,13 +559,13 @@ class ManualEditingPanel(QWidget):
         layout.addWidget(self._create_mini_separator())
 
         # Apply/Cancel changes
-        self._apply_button = QPushButton("✓ Apply")
+        self._apply_button = QPushButton(self.tr("✓ Apply"))
         self._apply_button.setStyleSheet("background-color: #4CAF50; color: white;")
         self._apply_button.clicked.connect(self._apply_changes)
         self._apply_button.setVisible(True)  # Force visible
         layout.addWidget(self._apply_button)
 
-        self._cancel_button = QPushButton("✗ Cancel")
+        self._cancel_button = QPushButton(self.tr("✗ Cancel"))
         self._cancel_button.setStyleSheet("background-color: #f44336; color: white;")
         self._cancel_button.clicked.connect(self._cancel_changes)
         self._cancel_button.setVisible(True)  # Force visible
@@ -569,8 +574,8 @@ class ManualEditingPanel(QWidget):
         layout.addWidget(self._create_mini_separator())
 
         # Save
-        self._save_segmentation_button = QPushButton("💾 Save")
-        self._save_segmentation_button.setToolTip("Save current segmentation to file")
+        self._save_segmentation_button = QPushButton(self.tr("💾 Save"))
+        self._save_segmentation_button.setToolTip(self.tr("Save current segmentation to file"))
         self._save_segmentation_button.clicked.connect(self._save_segmentation_to_file)
         layout.addWidget(self._save_segmentation_button)
 
@@ -578,7 +583,8 @@ class ManualEditingPanel(QWidget):
 
     def _create_live_segmentation_info(self) -> QWidget:
         """Creates real-time segmentation information."""
-        group = QGroupBox("📊 Live Info")
+        self._grp_live_info = QGroupBox(self.tr("📊 Live Info"))
+        group = self._grp_live_info
         layout = QVBoxLayout(group)
 
         # Main info
@@ -1079,7 +1085,8 @@ class ManualEditingPanel(QWidget):
         except Exception as e:
             self.logger.error(f"Error saving segmentation: {e}")
             QMessageBox.critical(
-                self, "Save Error", f"Failed to save segmentation:\n{str(e)}"
+                self, self.tr("Save Error"),
+                self.tr("Failed to save segmentation:\n%1").replace("%1", str(e))
             )
 
     def _clear_all(self) -> None:
@@ -1087,10 +1094,10 @@ class ManualEditingPanel(QWidget):
 
         reply = QMessageBox.question(
             self,
-            "Confirm Clear All",
-            "⚠️ This will permanently delete ALL measurements and segmentation edits.\n\n"
-            "This action cannot be undone.\n\n"
-            "Are you sure you want to continue?",
+            self.tr("Confirm Clear All"),
+            self.tr("⚠️ This will permanently delete ALL measurements and segmentation edits.\n\n"
+                    "This action cannot be undone.\n\n"
+                    "Are you sure you want to continue?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1102,8 +1109,8 @@ class ManualEditingPanel(QWidget):
 
             QMessageBox.information(
                 self,
-                "Data Cleared",
-                "✅ All measurements and segmentation edits have been cleared.",
+                self.tr("Data Cleared"),
+                self.tr("✅ All measurements and segmentation edits have been cleared."),
             )
 
     def get_active_measurement_tool(self) -> Optional[str]:
@@ -1139,7 +1146,7 @@ class ManualEditingPanel(QWidget):
         self._segmentation_selector.clear()
 
         if not segmentations:
-            self._segmentation_selector.addItem("No segmentation loaded")
+            self._segmentation_selector.addItem(self.tr("No segmentation loaded"))
             return
 
         # Add available segmentations
@@ -1280,11 +1287,13 @@ class ManualEditingPanel(QWidget):
                     writer.writerow([m_type, value, unit, plane, slice_idx, position])
 
             QMessageBox.information(
-                self, "Export", f"Measurements exported to:\n{path}"
+                self, self.tr("Export"),
+                self.tr("Measurements exported to:\n%1").replace("%1", str(path))
             )
         except Exception as e:
             QMessageBox.critical(
-                self, "Export Error", f"Failed to export measurements:\n{e}"
+                self, self.tr("Export Error"),
+                self.tr("Failed to export measurements:\n%1").replace("%1", str(e))
             )
 
     def _delete_measurement_from_store(self, measurement: Dict[str, Any]) -> None:
@@ -2202,11 +2211,14 @@ class ManualEditingPanel(QWidget):
                 total_volume = total_voxels * 0.001  # mm³ to cm³
 
                 # Update labels
-                self._volume_label.setText(f"Vol: {total_volume:.1f} cm³")
-                self._voxels_label.setText(f"Voxels: {slice_voxels}")
-
+                self._volume_label.setText(
+                    self.tr("Vol: %1 cm³").replace("%1", f"{total_volume:.1f}")
+                )
+                self._voxels_label.setText(
+                    self.tr("Voxels: %1").replace("%1", str(slice_voxels))
+                )
                 if hasattr(self, "_changes_label"):
-                    self._changes_label.setText("Current")
+                    self._changes_label.setText(self.tr("Current"))
 
         except Exception as e:
             self.logger.warning(f"Could not update live metrics: {e}")
@@ -2481,11 +2493,59 @@ class ManualEditingPanel(QWidget):
 
     def get_sections(self) -> dict:
         return {
-            "measurements": "📏 Measurements",
-            "segmentation": "🎨 Segmentation",
+            "measurements": self.tr("📏 Measurements"),
+            "segmentation": self.tr("🎨 Segmentation"),
         }
 
     def set_section_visible(self, section_id: str, visible: bool) -> None:
         tab_indices = {"measurements": 0, "segmentation": 1}
         if section_id in tab_indices:
             self._tab_widget.tabBar().setTabVisible(tab_indices[section_id], visible)
+
+    def retranslate_ui(self) -> None:
+        """Re-apply translatable strings on language change."""
+        if hasattr(self, "_title_label"):
+            self._title_label.setText(self.tr("🛠️ Manual Editing Tools"))
+        if hasattr(self, "_tab_widget"):
+            self._tab_widget.setTabText(0, self.tr("📏 Measurements"))
+            self._tab_widget.setTabText(1, self.tr("🎨 Segmentation"))
+        for attr, text in (
+            ("_distance_radio",         "📏 Distance"),
+            ("_angle_radio",            "📐 Angle"),
+            ("_roi_radio",              "⬛ ROI"),
+            ("_dynamic_status_label",   "Select a measurement tool above"),
+            ("_show_all_slices_cb",     "Show all slices"),
+            ("_export_measurements_btn","⬇ Export CSV"),
+            ("_deactivate_all_button",  "⏹️ Deactivate All"),
+            ("_clear_all_button",       "🗑️ Clear All"),
+            ("_new_annotation_btn",     "➕ New Annotation"),
+            ("_brush_button",           "🖌️ Brush"),
+            ("_eraser_button",          "🧽 Eraser"),
+            ("_fill_button",            "🪣 Fill"),
+            ("_contour_button",         "◯ Contour"),
+            ("_apply_button",           "✓ Apply"),
+            ("_cancel_button",          "✗ Cancel"),
+            ("_save_segmentation_button","💾 Save"),
+        ):
+            w = getattr(self, attr, None)
+            if w: w.setText(self.tr(text))
+        for attr, title in (
+            ("_grp_edit_target",    "✏️ Edit Target"),
+            ("_grp_editing_tools",  "🛠️ Editing Tools"),
+            ("_grp_tool_settings",  "⚙️ Tool Settings"),
+            ("_grp_actions",        "🔄 Actions"),
+            ("_grp_live_info",      "📊 Live Info"),
+        ):
+            w = getattr(self, attr, None)
+            if w: w.setTitle(self.tr(title))
+        for attr, text in (
+            ("_lbl_size",    "Size:"),
+            ("_lbl_opacity", "Opacity:"),
+        ):
+            w = getattr(self, attr, None)
+            if w: w.setText(self.tr(text))
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)

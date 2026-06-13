@@ -1,9 +1,45 @@
 #!/usr/bin/env bash
 # Instala PROSIS en Linux creando un acceso directo en el menú de aplicaciones.
-# Corre desde el directorio donde extrajiste el tar.gz:
+# Uso:
 #   tar -xzf PROSIS-linux-x86_64.tar.gz
 #   bash linux_install.sh
 set -euo pipefail
+
+# ── Instalar dependencias del sistema requeridas por Qt6/XCB ─────────────────
+install_xcb_deps() {
+    echo "Verificando dependencias del sistema para Qt6..."
+    if command -v apt-get &>/dev/null; then
+        sudo apt-get install -y --no-install-recommends \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+            libxkbcommon-x11-0 libxkbcommon0 \
+            libgl1 libegl1 libdbus-1-3 2>/dev/null && \
+            echo "  Dependencias instaladas (apt)." || \
+            echo "  ADVERTENCIA: no se pudieron instalar algunas dependencias."
+    elif command -v pacman &>/dev/null; then
+        sudo pacman -S --needed --noconfirm \
+            xcb-util-cursor xcb-util-icccm xcb-util-image \
+            xcb-util-keysyms xcb-util-renderutil xcb-util-wm \
+            libxkbcommon-x11 libxkbcommon \
+            libgl mesa 2>/dev/null && \
+            echo "  Dependencias instaladas (pacman)." || \
+            echo "  ADVERTENCIA: no se pudieron instalar algunas dependencias."
+    elif command -v dnf &>/dev/null; then
+        sudo dnf install -y \
+            xcb-util-cursor xcb-util-icccm xcb-util-image \
+            xcb-util-keysyms xcb-util-renderutil xcb-util-wm \
+            libxkbcommon-x11 mesa-libGL 2>/dev/null && \
+            echo "  Dependencias instaladas (dnf)." || \
+            echo "  ADVERTENCIA: no se pudieron instalar algunas dependencias."
+    else
+        echo "  ADVERTENCIA: gestor de paquetes no reconocido."
+        echo "  Instala manualmente: libxcb-cursor, libxcb-icccm, libxcb-image,"
+        echo "  libxcb-keysyms, libxkbcommon-x11, libGL."
+    fi
+}
+
+install_xcb_deps
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="$SCRIPT_DIR/DeepProstate"

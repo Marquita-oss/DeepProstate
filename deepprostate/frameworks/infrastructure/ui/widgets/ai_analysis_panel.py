@@ -39,7 +39,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QSizePolicy,
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QThread, QTimer, QSettings
+from PyQt6.QtCore import Qt, pyqtSignal, QThread, QTimer, QSettings, QEvent
 from PyQt6.QtGui import QFont, QColor, QPixmap
 
 from deepprostate.core.domain.entities.ai_analysis import (
@@ -408,12 +408,12 @@ class AIAnalysisPanel(QWidget):
         layout = QVBoxLayout()
         layout.setSpacing(8)
 
-        self._status_label = QLabel("AI models not loaded")
+        self._status_label = QLabel(self.tr("AI models not loaded"))
         self._status_label.setFont(QFont("", 9))
         self._status_label.setStyleSheet("color: #d32f2f; padding: 4px;")
         layout.addWidget(self._status_label)
 
-        self._load_models_button = QPushButton("📁 Load AI Models Path")
+        self._load_models_button = QPushButton(self.tr("📁 Load AI Models Path"))
         self._load_models_button.setMinimumHeight(36)
         self._load_models_button.setFont(QFont("", 10, QFont.Weight.DemiBold))
         self._load_models_button.setStyleSheet(
@@ -435,7 +435,7 @@ class AIAnalysisPanel(QWidget):
         layout.addWidget(self._load_models_button)
 
         # Run Analysis button (hiddin initially)
-        self._run_button = QPushButton("🚀 Run AI Analysis")
+        self._run_button = QPushButton(self.tr("🚀 Run AI Analysis"))
         self._run_button.setMinimumHeight(36)
         self._run_button.setFont(QFont("", 10, QFont.Weight.DemiBold))
         self._run_button.setEnabled(False)
@@ -616,43 +616,41 @@ class AIAnalysisPanel(QWidget):
         config_widget = QWidget()
         layout = QVBoxLayout()
 
-        analysis_group = QGroupBox("AI Analysis Type")
+        self._grp_analysis_type = QGroupBox(self.tr("AI Analysis Type"))
         analysis_layout = QVBoxLayout()
 
         self._analysis_buttons = {}
-        analysis_info = [
-            (
-                AIAnalysisType.PROSTATE_GLAND,
-                "Prostate Gland Segmentation",
-                "T2W single-label model (DICE: 95%)",
-                "Single T2W sequence required",
-            ),
-            (
-                AIAnalysisType.ZONES_TZ_PZ,
-                "Prostate Zones (TZ/PZ)",
-                "T2W dual-label model (DICE: 80%)",
-                "Single T2W sequence required",
-            ),
-            (
-                AIAnalysisType.CSPCA_DETECTION,
-                "csPCa Detection",
-                "Multi-sequence model (DICE: 75%)",
-                "T2W + ADC + HBV sequences required",
-            ),
+        # (type, title_key, subtitle_key, description_key) — keys for tr()
+        self._analysis_info_keys = [
+            (AIAnalysisType.PROSTATE_GLAND,
+             "Prostate Gland Segmentation",
+             "T2W single-label model (DICE: 95%)",
+             "Single T2W sequence required"),
+            (AIAnalysisType.ZONES_TZ_PZ,
+             "Prostate Zones (TZ/PZ)",
+             "T2W dual-label model (DICE: 80%)",
+             "Single T2W sequence required"),
+            (AIAnalysisType.CSPCA_DETECTION,
+             "csPCa Detection",
+             "Multi-sequence model (DICE: 75%)",
+             "T2W + ADC + HBV sequences required"),
         ]
+        # Store subtitle/desc labels so retranslate_ui can update them
+        self._analysis_subtitle_labels = {}
+        self._analysis_desc_labels = {}
 
-        for analysis_type, title, subtitle, description in analysis_info:
+        for analysis_type, title_key, subtitle_key, desc_key in self._analysis_info_keys:
             radio_widget = QWidget()
             radio_layout = QVBoxLayout()
             radio_layout.setSpacing(2)
 
-            radio_button = QRadioButton(title)
+            radio_button = QRadioButton(self.tr(title_key))
             radio_button.setFont(QFont("", 10, QFont.Weight.Bold))
 
-            subtitle_label = QLabel(subtitle)
+            subtitle_label = QLabel(self.tr(subtitle_key))
             subtitle_label.setStyleSheet("color: #666; font-size: 9pt;")
 
-            desc_label = QLabel(description)
+            desc_label = QLabel(self.tr(desc_key))
             desc_label.setStyleSheet("color: #888; font-size: 8pt; font-style: italic;")
             desc_label.setWordWrap(True)
 
@@ -664,45 +662,40 @@ class AIAnalysisPanel(QWidget):
             analysis_layout.addWidget(radio_widget)
 
             self._analysis_buttons[analysis_type] = radio_button
-            radio_button.setEnabled(False)  # Disabled until models are loaded
+            self._analysis_subtitle_labels[analysis_type] = subtitle_label
+            self._analysis_desc_labels[analysis_type] = desc_label
+            radio_button.setEnabled(False)
             radio_button.toggled.connect(
-                lambda checked, at=analysis_type: self._on_analysis_type_changed(
-                    at, checked
-                )
+                lambda checked, at=analysis_type: self._on_analysis_type_changed(at, checked)
             )
 
-        analysis_group.setLayout(analysis_layout)
-        layout.addWidget(analysis_group)
+        self._grp_analysis_type.setLayout(analysis_layout)
+        layout.addWidget(self._grp_analysis_type)
 
         # Sequence File Selection
-        files_group = QGroupBox("Required Image Sequences")
+        self._grp_sequences = QGroupBox(self.tr("Required Image Sequences"))
         files_layout = QVBoxLayout()
 
         # Sequence requirements display
         self._requirements_label = QLabel(
-            "Select an analysis type to see requirements."
+            self.tr("Select an analysis type to see requirements.")
         )
         self._requirements_label.setWordWrap(True)
-        self._requirements_label.setStyleSheet(
-            "color: #666; font-style: italic; padding: 8px;"
-        )
+        self._requirements_label.setStyleSheet("color: #666; font-style: italic; padding: 8px;")
         files_layout.addWidget(self._requirements_label)
 
-        # File selection list
         self._sequence_list = QListWidget()
         self._sequence_list.setMaximumHeight(150)
         self._sequence_list.setAlternatingRowColors(True)
         files_layout.addWidget(self._sequence_list)
 
-        # File selection buttons
         file_buttons_layout = QHBoxLayout()
-
-        self._add_sequence_btn = QPushButton("Add Sequence File...")
+        self._add_sequence_btn = QPushButton(self.tr("Add Sequence File..."))
         self._add_sequence_btn.clicked.connect(self._add_sequence_file)
         self._add_sequence_btn.setEnabled(False)
         file_buttons_layout.addWidget(self._add_sequence_btn)
 
-        self._remove_sequence_btn = QPushButton("Remove Selected")
+        self._remove_sequence_btn = QPushButton(self.tr("Remove Selected"))
         self._remove_sequence_btn.clicked.connect(self._remove_selected_sequence)
         self._remove_sequence_btn.setEnabled(False)
         file_buttons_layout.addWidget(self._remove_sequence_btn)
@@ -710,42 +703,35 @@ class AIAnalysisPanel(QWidget):
         file_buttons_layout.addStretch()
         files_layout.addLayout(file_buttons_layout)
 
-        files_group.setLayout(files_layout)
-        layout.addWidget(files_group)
+        self._grp_sequences.setLayout(files_layout)
+        layout.addWidget(self._grp_sequences)
 
-        execution_group = QGroupBox("Analysis Execution")
+        self._grp_execution = QGroupBox(self.tr("Analysis Execution"))
         execution_layout = QVBoxLayout()
 
-        # Options
         options_layout = QHBoxLayout()
-
-        self._apply_refinement_cb = QCheckBox("Apply post-processing refinement")
+        self._apply_refinement_cb = QCheckBox(self.tr("Apply post-processing refinement"))
         self._apply_refinement_cb.setChecked(True)
         self._apply_refinement_cb.setToolTip(
-            "Apply conservative morphological operations to improve mask quality"
+            self.tr("Apply conservative morphological operations to improve mask quality")
         )
         options_layout.addWidget(self._apply_refinement_cb)
 
-        self._save_temp_files_cb = QCheckBox("Keep temporary files")
-        self._save_temp_files_cb.setToolTip(
-            "Keep intermediate .nii.gz files for debugging"
-        )
+        self._save_temp_files_cb = QCheckBox(self.tr("Keep temporary files"))
+        self._save_temp_files_cb.setToolTip(self.tr("Keep intermediate .nii.gz files for debugging"))
         options_layout.addWidget(self._save_temp_files_cb)
 
         options_layout.addStretch()
         execution_layout.addLayout(options_layout)
 
-        # Execution controls
         controls_layout = QHBoxLayout()
-
         self._run_button.setEnabled(False)
         controls_layout.addWidget(self._run_button)
 
-        self._cancel_analysis_btn = QPushButton("Cancel")
+        self._cancel_analysis_btn = QPushButton(self.tr("Cancel"))
         self._cancel_analysis_btn.clicked.connect(self._cancel_analysis)
         self._cancel_analysis_btn.setEnabled(False)
         controls_layout.addWidget(self._cancel_analysis_btn)
-
         execution_layout.addLayout(controls_layout)
 
         self._progress_bar = QProgressBar()
@@ -753,13 +739,13 @@ class AIAnalysisPanel(QWidget):
         execution_layout.addWidget(self._progress_bar)
 
         self._status_label = QLabel(
-            "Ready - Select analysis type and add required sequences"
+            self.tr("Ready - Select analysis type and add required sequences")
         )
         self._status_label.setStyleSheet("color: #666; font-style: italic;")
         execution_layout.addWidget(self._status_label)
 
-        execution_group.setLayout(execution_layout)
-        layout.addWidget(execution_group)
+        self._grp_execution.setLayout(execution_layout)
+        layout.addWidget(self._grp_execution)
 
         config_widget.setLayout(layout)
         return config_widget
@@ -786,7 +772,7 @@ class AIAnalysisPanel(QWidget):
 
         # Update UI state
         self._run_button.setEnabled(False)
-        self._status_label.setText("Running analysis...")
+        self._status_label.setText(self.tr("Running analysis..."))
         self._progress_bar.setVisible(True)
         self._progress_bar.setRange(0, 0)  # Indeterminate
 
@@ -878,13 +864,13 @@ class AIAnalysisPanel(QWidget):
         """Enable run button only if all requirements are met."""
         if not self._models_available:
             self._run_button.setEnabled(False)
-            self._status_label.setText("AI models not loaded")
+            self._status_label.setText(self.tr("AI models not loaded"))
             return
 
         selected_type = self._type_selector.get_selected_type()
         if not selected_type:
             self._run_button.setEnabled(False)
-            self._status_label.setText("Select analysis type")
+            self._status_label.setText(self.tr("Select analysis type"))
             return
 
         # Check requirements
@@ -899,11 +885,13 @@ class AIAnalysisPanel(QWidget):
 
         if missing:
             self._run_button.setEnabled(False)
-            self._status_label.setText(f"Missing: {', '.join(missing)}")
+            self._status_label.setText(
+                self.tr("Missing: %1").replace("%1", ", ".join(missing))
+            )
             self._status_label.setStyleSheet("color: #d32f2f; padding: 4px;")
         else:
             self._run_button.setEnabled(True)
-            self._status_label.setText("Ready to analyze")
+            self._status_label.setText(self.tr("Ready to analyze"))
             self._status_label.setStyleSheet(
                 "color: #4caf50; padding: 4px; font-weight: bold;"
             )
@@ -986,7 +974,7 @@ class AIAnalysisPanel(QWidget):
             dialog = QFileDialog()
             dialog.setFileMode(QFileDialog.FileMode.Directory)
             dialog.setDirectory(suggested_dir)
-            dialog.setWindowTitle("Select AI Models Directory")
+            dialog.setWindowTitle(self.tr("Select AI Models Directory"))
 
             if dialog.exec():
                 selected_paths = dialog.selectedFiles()
@@ -999,15 +987,15 @@ class AIAnalysisPanel(QWidget):
                     if not env_configured:
                         QMessageBox.warning(
                             self,
-                            "Environment Setup Warning",
-                            "Failed to configure nnUNet environment variables.\n"
-                            "Model loading may fail. Please check the logs for details.",
+                            self.tr("Environment Setup Warning"),
+                            self.tr("Failed to configure nnUNet environment variables.\n"
+                                    "Model loading may fail. Please check the logs for details."),
                         )
 
-                    self._load_models_button.setText("🔄 Loading...")
+                    self._load_models_button.setText(self.tr("🔄 Loading..."))
                     self._load_models_button.setEnabled(False)
                     self._status_label.setText(
-                        "Configuring environment and validating AI models..."
+                        self.tr("Configuring environment and validating AI models...")
                     )
 
                     if not self._dynamic_config:
@@ -1019,7 +1007,7 @@ class AIAnalysisPanel(QWidget):
                     success = self._dynamic_config.set_base_model_path(selected_path)
 
                     # Restore button state
-                    self._load_models_button.setText("📁 Load AI Models Path")
+                    self._load_models_button.setText(self.tr("📁 Load AI Models Path"))
                     self._load_models_button.setEnabled(True)
 
                     if success:
@@ -1029,41 +1017,42 @@ class AIAnalysisPanel(QWidget):
 
                         QMessageBox.information(
                             self,
-                            "Models Loaded Successfully",
-                            f"Successfully loaded AI models from:\n{selected_path}\n\n"
-                            f"Available models: {available_count}/{total_count}\n\n"
-                            f"The AI Analysis panel is now ready for use.",
+                            self.tr("Models Loaded Successfully"),
+                            self.tr("Successfully loaded AI models from:\n%1\n\n"
+                                    "Available models: %2/%3\n\n"
+                                    "The AI Analysis panel is now ready for use.")
+                            .replace("%1", str(selected_path))
+                            .replace("%2", str(available_count))
+                            .replace("%3", str(total_count)),
                         )
 
-                        # Save path for future use
                         settings = QSettings("DeepProstate", "AIAnalysis")
                         settings.setValue("model_base_path", str(selected_path))
-
-                        # Switch to analysis mode
                         self._switch_to_analysis_mode()
 
                     else:
                         QMessageBox.warning(
                             self,
-                            "Invalid Model Directory",
-                            f"The selected directory does not contain valid AI models:\n{selected_path}\n\n"
-                            f"Please ensure you have downloaded the correct model files from ZENODO "
-                            f"and extracted them properly.\n\n"
-                            f"Expected structure:\n"
-                            f"• Dataset998_PICAI_Prostate/\n"
-                            f"• Dataset600_PICAI_PZ_TZ_T2W/\n"
-                            f"• Dataset500_PICAI_csPCa/",
+                            self.tr("Invalid Model Directory"),
+                            self.tr("The selected directory does not contain valid AI models:\n%1\n\n"
+                                    "Please ensure you have downloaded the correct model files from ZENODO "
+                                    "and extracted them properly.\n\n"
+                                    "Expected structure:\n"
+                                    "• Dataset998_PICAI_Prostate/\n"
+                                    "• Dataset600_PICAI_PZ_TZ_T2W/\n"
+                                    "• Dataset500_PICAI_csPCa/")
+                            .replace("%1", str(selected_path)),
                         )
 
         except Exception as e:
             self._logger.error(f"Error loading models: {e}")
-            # Restore button state
-            self._load_models_button.setText("📁 Load AI Models Path")
+            self._load_models_button.setText(self.tr("📁 Load AI Models Path"))
             self._load_models_button.setEnabled(True)
-            self._status_label.setText("Error loading models")
+            self._status_label.setText(self.tr("Error loading models"))
 
             QMessageBox.critical(
-                self, "Error", f"An error occurred while loading models:\n{str(e)}"
+                self, self.tr("Error"),
+                self.tr("An error occurred while loading models:\n%1").replace("%1", str(e))
             )
 
     def _switch_to_analysis_mode(self):
@@ -1073,7 +1062,7 @@ class AIAnalysisPanel(QWidget):
         self._run_button.setVisible(True)
         self._run_button.setEnabled(True)
 
-        self._status_label.setText("Models loaded - Ready for analysis")
+        self._status_label.setText(self.tr("Models loaded - Ready for analysis"))
         self._status_label.setStyleSheet(
             "color: #2e7d32; padding: 4px; font-weight: 500;"
         )
@@ -1106,7 +1095,7 @@ class AIAnalysisPanel(QWidget):
         try:
             # Use current medical image as primary source
             if not self._current_medical_image:
-                self._show_error("No medical image loaded from Patient Studies")
+                self._show_error(self.tr("No medical image loaded from Patient Studies"))
                 return
 
             # Detect and collect related sequences for multi-modal analysis
@@ -1171,7 +1160,7 @@ class AIAnalysisPanel(QWidget):
     def _add_sequence_file(self):
         """Opin file dialog to add a sequence file."""
         file_dialog = QFileDialog(self)
-        file_dialog.setWindowTitle("Select Medical Image Sequence")
+        file_dialog.setWindowTitle(self.tr("Select Medical Image Sequence"))
         file_dialog.setNameFilters(
             [
                 "Medical Images (*.dcm *.nii *.nii.gz *.mha *.mhd)",
@@ -1281,7 +1270,7 @@ class AIAnalysisPanel(QWidget):
             self._progress_bar.setRange(0, 0)  # Indeterminate progress
 
         if hasattr(self, "_status_label"):
-            self._status_label.setText("Starting AI analysis...")
+            self._status_label.setText(self.tr("Starting AI analysis..."))
 
         # Start progress animation
         if hasattr(self, "_progress_timer"):
@@ -1335,7 +1324,7 @@ class AIAnalysisPanel(QWidget):
             self._worker_thread = None
 
         self._on_worker_finished()
-        self._status_label.setText("Analysis cancelled by user")
+        self._status_label.setText(self.tr("Analysis cancelled by user"))
         self._logger.info("Analysis cancelled successfully")
 
     def _update_progress_animation(self):
@@ -1367,8 +1356,9 @@ class AIAnalysisPanel(QWidget):
 
         if hasattr(self, "_status_label"):
             self._status_label.setText(
-                f"Analysis completed in {result.processing_time_seconds:.1f}s - "
-                f"{len(result.segmentations)} structures found"
+                self.tr("Analysis completed in %1s - %2 structures found")
+                .replace("%1", f"{result.processing_time_seconds:.1f}")
+                .replace("%2", str(len(result.segmentations)))
             )
 
         self.analysis_completed.emit(result)
@@ -1377,7 +1367,9 @@ class AIAnalysisPanel(QWidget):
         """Handle analysis failure."""
         logger.error(f"PANEL: _on_analysis_failed called: {error_message}")
         if hasattr(self, "_status_label"):
-            self._status_label.setText(f"Analysis failed: {error_message}")
+            self._status_label.setText(
+                self.tr("Analysis failed: %1").replace("%1", error_message)
+            )
 
         if hasattr(self, "_summary_text"):
             self._summary_text.setPlainText(
@@ -1388,13 +1380,13 @@ class AIAnalysisPanel(QWidget):
                 "color: #d32f2f; background-color: #ffebee; padding: 12px; border-radius: 6px;"
             )
             self._results_summary.setText(
-                f"<b>Analysis Failed</b><br><br>Error: {error_message}"
+                f"<b>{self.tr('Analysis Failed')}</b><br><br>{self.tr('Error:')} {error_message}"
             )
 
         QMessageBox.critical(
             self,
-            "Analysis Failed",
-            f"The AI analysis could not be completed:\\n\\n{error_message}",
+            self.tr("Analysis Failed"),
+            self.tr("The AI analysis could not be completed:\n\n%1").replace("%1", error_message),
         )
 
         self._logger.error(f"Analysis failed: {error_message}")
@@ -1465,6 +1457,48 @@ class AIAnalysisPanel(QWidget):
         """Get the currently loaded medical image."""
         return self._current_medical_image
 
+    def retranslate_ui(self) -> None:
+        """Re-apply translatable strings on language change."""
+        if hasattr(self, "_load_models_button"):
+            self._load_models_button.setText(self.tr("📁 Load AI Models Path"))
+        if hasattr(self, "_run_button"):
+            self._run_button.setText(self.tr("🚀 Run AI Analysis"))
+        if hasattr(self, "_grp_analysis_type"):
+            self._grp_analysis_type.setTitle(self.tr("AI Analysis Type"))
+        # Retranslate radio buttons and their subtitle/description labels
+        if hasattr(self, "_analysis_info_keys"):
+            for at, title_key, subtitle_key, desc_key in self._analysis_info_keys:
+                btn = self._analysis_buttons.get(at)
+                if btn:
+                    btn.setText(self.tr(title_key))
+                sub_lbl = self._analysis_subtitle_labels.get(at)
+                if sub_lbl:
+                    sub_lbl.setText(self.tr(subtitle_key))
+                desc_lbl = self._analysis_desc_labels.get(at)
+                if desc_lbl:
+                    desc_lbl.setText(self.tr(desc_key))
+        if hasattr(self, "_grp_sequences"):
+            self._grp_sequences.setTitle(self.tr("Required Image Sequences"))
+        if hasattr(self, "_requirements_label"):
+            self._requirements_label.setText(self.tr("Select an analysis type to see requirements."))
+        if hasattr(self, "_add_sequence_btn"):
+            self._add_sequence_btn.setText(self.tr("Add Sequence File..."))
+        if hasattr(self, "_remove_sequence_btn"):
+            self._remove_sequence_btn.setText(self.tr("Remove Selected"))
+        if hasattr(self, "_grp_execution"):
+            self._grp_execution.setTitle(self.tr("Analysis Execution"))
+        if hasattr(self, "_apply_refinement_cb"):
+            self._apply_refinement_cb.setText(self.tr("Apply post-processing refinement"))
+        if hasattr(self, "_save_temp_files_cb"):
+            self._save_temp_files_cb.setText(self.tr("Keep temporary files"))
+        if hasattr(self, "_cancel_analysis_btn"):
+            self._cancel_analysis_btn.setText(self.tr("Cancel"))
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
+
     def set_patient_browser(self, patient_browser):
         """Set reference to Patient Browser for accessing loaded cases."""
         self._patient_browser = patient_browser
@@ -1473,11 +1507,14 @@ class AIAnalysisPanel(QWidget):
     def _update_current_case_display(self):
         """Update the display to show information about the currently selected case."""
         if not self._current_medical_image:
-            self._status_label.setText("No case selected from Patient Studies")
+            self._status_label.setText(self.tr("No case selected from Patient Studies"))
             self._clear_sequence_inputs()
             return
 
-        case_info = f"Current case: {self._current_medical_image.patient_id}"
+        case_info = (
+            self.tr("Current case: %1")
+            .replace("%1", self._current_medical_image.patient_id)
+        )
         if hasattr(self._current_medical_image, "series_description"):
             case_info += f" - {self._current_medical_image.series_description}"
 
@@ -1494,26 +1531,25 @@ class AIAnalysisPanel(QWidget):
         if not self._current_medical_image:
             QMessageBox.warning(
                 self,
-                "No Case Selected",
-                "Please select and load a case from Patient Studies before running AI analysis.",
+                self.tr("No Case Selected"),
+                self.tr("Please select and load a case from Patient Studies before running AI analysis."),
             )
             return False
 
         from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QVBoxLayout, QLabel
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("Confirm AI Analysis")
+        dialog.setWindowTitle(self.tr("Confirm AI Analysis"))
         dialog.setModal(True)
 
         layout = QVBoxLayout(dialog)
 
-        # Case information
-        case_info = f"""
-        <b>Patient ID:</b> {self._current_medical_image.patient_id}<br>
-        <b>Series:</b> {getattr(self._current_medical_image, 'series_description', 'N/A')}<br>
-        <b>Analysis Type:</b> {analysis_type.value.replace('_', ' ').title()}<br><br>
-        <b>Do you want to proceed with AI analysis for this case?</b>
-        """
+        case_info = (
+            f"<b>{self.tr('Patient ID:')}</b> {self._current_medical_image.patient_id}<br>"
+            f"<b>{self.tr('Series:')}</b> {getattr(self._current_medical_image, 'series_description', 'N/A')}<br>"
+            f"<b>{self.tr('Analysis Type:')}</b> {analysis_type.value.replace('_', ' ').title()}<br><br>"
+            f"<b>{self.tr('Do you want to proceed with AI analysis for this case?')}</b>"
+        )
 
         info_label = QLabel(case_info)
         info_label.setWordWrap(True)
@@ -1733,13 +1769,13 @@ class AIAnalysisPanel(QWidget):
 
         if not t2w_images:
             self._logger.warning("No T2W sequences found in loaded cases")
-            no_t2w_label = QLabel("No T2W sequences found in loaded cases")
+            no_t2w_label = QLabel(self.tr("No T2W sequences found in loaded cases"))
             no_t2w_label.setStyleSheet("color: #999; padding: 8px; font-style: italic;")
             self._sequences_layout.addWidget(no_t2w_label)
             return
 
         # Header
-        header_label = QLabel("Select T2W sequence for analysis:")
+        header_label = QLabel(self.tr("Select T2W sequence for analysis:"))
         header_label.setFont(QFont("", 10, QFont.Weight.DemiBold))
         header_label.setStyleSheet("color: #222; margin-bottom: 8px;")
         self._sequences_layout.addWidget(header_label)

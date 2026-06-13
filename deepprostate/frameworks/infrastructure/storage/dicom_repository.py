@@ -568,6 +568,52 @@ class DICOMImageRepository(MedicalImageRepository):
 
         self._index["last_updated"] = datetime.now().isoformat()
 
+    def get_all_patients_as_hierarchy(self) -> dict:
+        """Return all persisted patients in the browser-compatible hierarchy format.
+
+        Reads from the in-memory index (already loaded from index.json at __init__)
+        so no I/O occurs and no async is needed.  Called at startup to restore the
+        previous session's patient list.
+        """
+        hierarchy: dict = {"patients": {}}
+        try:
+            for patient_id, p_info in self._index.get("patients", {}).items():
+                hierarchy["patients"][patient_id] = {
+                    "patient_name": p_info.get("patient_name", patient_id),
+                    "patient_id": patient_id,
+                    "birth_date": p_info.get("birth_date", ""),
+                    "sex": p_info.get("sex", ""),
+                    "studies": {},
+                }
+                for study_uid in p_info.get("study_list", []):
+                    s_info = self._index.get("studies", {}).get(study_uid, {})
+                    hierarchy["patients"][patient_id]["studies"][study_uid] = {
+                        "study_uid": study_uid,
+                        "study_date": s_info.get("study_date", ""),
+                        "study_description": s_info.get("study_description", ""),
+                        "modality": "",
+                        "series": {},
+                    }
+                    for series_uid in s_info.get("series_list", []):
+                        sr_info = self._index.get("series", {}).get(series_uid, {})
+                        hierarchy["patients"][patient_id]["studies"][study_uid][
+                            "series"
+                        ][series_uid] = {
+                            "series_uid": series_uid,
+                            "modality": sr_info.get("modality", ""),
+                            "series_description": sr_info.get(
+                                "series_description", ""
+                            ),
+                            "images_count": 0,
+                            "file_path": sr_info.get("file_path", ""),
+                        }
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).error(
+                f"Error building patient hierarchy from index: {e}"
+            )
+        return hierarchy
+
     async def _save_index(self) -> None:
         try:
             with open(self._index_file, "w", encoding="utf-8") as f:

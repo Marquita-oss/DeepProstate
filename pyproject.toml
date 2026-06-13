@@ -86,5 +86,7 @@ deepprostate = [
     "resources/icons/*.png",
     "resources/image/*.png",
     "resources/image/*.svg",
+    "resources/translations/*.qm",
+    "resources/translations/*.ts",
 ]
 

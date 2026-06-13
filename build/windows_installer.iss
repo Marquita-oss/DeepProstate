@@ -63,6 +63,9 @@ Name: "startmenuicon";  Description: "Create a &Start Menu shortcut";   GroupDes
 [Files]
 ; Copia todo el directorio generado por PyInstaller
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; VCRUNTIME — descargado por el workflow de CI y copiado junto al installer.
+; Si no existe (build local) el paso [Run] lo salta con skipifdoesntexist.
+Source: "..\dist\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall skipifsourcedoesntexist
 
 [Icons]
 ; InnoSetup extracts the icon directly from the exe — no IconFilename needed.
@@ -71,7 +74,13 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}";     Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-; Ofrece lanzar la aplicación al terminar la instalación
+; Instala VCRUNTIME silenciosamente si fue incluido en el installer.
+; /install /quiet /norestart: no muestra ventana, no reinicia, ya instalado = no-op.
+Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; \
+  StatusMsg: "Installing Visual C++ Runtime..."; \
+  Flags: skipifdoesntexist runhidden waituntilterminated
+
+; Ofrece lanzar la aplicacion al terminar la instalacion
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]

@@ -209,17 +209,16 @@ class ImageViewer2D(QWidget):
 
         controls_layout = QHBoxLayout(self._controls_frame)
 
-        controls_layout.addWidget(QLabel("Layout:"))
+        self._lbl_layout = QLabel(self.tr("Layout:"))
+        controls_layout.addWidget(self._lbl_layout)
         self._layout_combo = QComboBox()
-        self._layout_combo.addItems(["Single View", "Quad View"])
+        self._layout_combo.addItems([self.tr("Single View"), self.tr("Quad View")])
         self._layout_combo.currentTextChanged.connect(self._change_layout)
         controls_layout.addWidget(self._layout_combo)
 
-        # Visual separator
         controls_layout.addWidget(QLabel("|"))
 
-        # 2D/3D Toggle button
-        self._view_mode_button = QPushButton("3D View")
+        self._view_mode_button = QPushButton(self.tr("3D View"))
         self._view_mode_button.setFixedWidth(80)
         self._view_mode_button.setCheckable(True)
         self._view_mode_button.clicked.connect(self._toggle_view_mode)
@@ -229,16 +228,16 @@ class ImageViewer2D(QWidget):
 
         from PyQt6.QtWidgets import QLabel as _QLabel
 
-        _display_label = _QLabel("Display:")
-        _display_label.setStyleSheet("color: #aaaaaa; font-size: 9pt;")
-        controls_layout.addWidget(_display_label)
+        self._lbl_display = _QLabel(self.tr("Display:"))
+        self._lbl_display.setStyleSheet("color: #aaaaaa; font-size: 9pt;")
+        controls_layout.addWidget(self._lbl_display)
 
         self._segmentation_selector = QComboBox()
-        self._segmentation_selector.addItem("None")
+        self._segmentation_selector.addItem(self.tr("None"))
         self._segmentation_selector.setMinimumWidth(150)
         self._segmentation_selector.setToolTip(
-            "Display: choose which segmentation overlay to show in the viewer.\n"
-            "Use the panel's Edit Target selector to choose what to paint on."
+            self.tr("Display: choose which segmentation overlay to show in the viewer.\n"
+                    "Use the panel's Edit Target selector to choose what to paint on.")
         )
         self._segmentation_selector.currentTextChanged.connect(
             self._on_segmentation_selection_changed
@@ -286,8 +285,8 @@ class ImageViewer2D(QWidget):
         layout = QHBoxLayout(self._bottom_controls_frame)
         layout.setSpacing(8)  # Consistent spacing
 
-        # SLICE CONTROLS - Flex 2 (reduced space to give more to others)
-        layout.addWidget(QLabel("Slice:"))
+        self._lbl_slice = QLabel(self.tr("Slice:"))
+        layout.addWidget(self._lbl_slice)
         self._slice_slider = QSlider(Qt.Orientation.Horizontal)
         self._slice_slider.setMinimumWidth(80)  # Minimum even more reduced
         self._slice_slider.valueChanged.connect(self._on_slice_changed)
@@ -297,15 +296,15 @@ class ImageViewer2D(QWidget):
         self._slice_info_label.setMinimumWidth(30)
         layout.addWidget(self._slice_info_label)
 
-        # PLANE SELECTOR - Fixed width necessary
-        layout.addWidget(QLabel("Plane:"))
+        self._lbl_plane = QLabel(self.tr("Plane:"))
+        layout.addWidget(self._lbl_plane)
         self._plane_combo = QComboBox()
-        self._plane_combo.addItems(["Axial", "Sagittal", "Coronal"])
+        self._plane_combo.addItems([self.tr("Axial"), self.tr("Sagittal"), self.tr("Coronal")])
         self._plane_combo.currentTextChanged.connect(self._on_plane_changed)
         layout.addWidget(self._plane_combo)
 
-        # ZOOM CONTROLS - Flex 1.5 (optimized space)
-        layout.addWidget(QLabel("Zoom:"))
+        self._lbl_zoom = QLabel(self.tr("Zoom:"))
+        layout.addWidget(self._lbl_zoom)
         self._zoom_slider = QSlider(Qt.Orientation.Horizontal)
         self._zoom_slider.setMinimumWidth(70)  # Minimum more reduced
         self._zoom_slider.setRange(25, 500)
@@ -313,17 +312,16 @@ class ImageViewer2D(QWidget):
         self._zoom_slider.valueChanged.connect(self._on_zoom_changed)
         layout.addWidget(self._zoom_slider, 1)  # Stretch factor 1
 
-        # Fit to view button
-        self._fit_button = QPushButton("Fit")
+        self._fit_button = QPushButton(self.tr("Fit"))
         self._fit_button.setMaximumWidth(50)
         self._fit_button.clicked.connect(self._fit_to_view)
         layout.addWidget(self._fit_button)
 
-        self._cursor_sync_button = QPushButton("Sync Cursors")
-        self._cursor_sync_button.setMinimumWidth(80)  # Larger minimum width
+        self._cursor_sync_button = QPushButton(self.tr("Sync Cursors"))
+        self._cursor_sync_button.setMinimumWidth(80)
         self._cursor_sync_button.setCheckable(True)
         self._cursor_sync_button.setToolTip(
-            "Enable/Disable synchronized cross-hair cursors"
+            self.tr("Enable/Disable synchronized cross-hair cursors")
         )
         self._cursor_sync_button.clicked.connect(self._toggle_cursor_sync)
         self._cursor_sync_button.setVisible(False)  # Initially hidden (single view)
@@ -333,8 +331,8 @@ class ImageViewer2D(QWidget):
         self._zoom_label.setMinimumWidth(35)
         layout.addWidget(self._zoom_label)
 
-        # WINDOW/LEVEL CONTROLS - Optimized flex (balance for two sliders)
-        layout.addWidget(QLabel("W/L:"))
+        self._lbl_wl = QLabel(self.tr("W/L:"))
+        layout.addWidget(self._lbl_wl)
         self._window_slider = QSlider(Qt.Orientation.Horizontal)
         self._window_slider.setMinimumWidth(70)  # Minimum more reduced
         self._window_slider.setRange(1, 2000)
@@ -375,6 +373,7 @@ class ImageViewer2D(QWidget):
             )
             canvas.canvas_clicked.connect(self._on_canvas_selected)
             canvas.cursor_moved.connect(self._on_cursor_moved)
+            canvas.cursor_left.connect(self._on_cursor_left)
             canvas.measurement_created.connect(self.measurement_created.emit)
         else:
             canvas.pixel_hovered.connect(
@@ -388,6 +387,7 @@ class ImageViewer2D(QWidget):
             )
             canvas.canvas_clicked.connect(self._on_canvas_selected)
             canvas.cursor_moved.connect(self._on_cursor_moved)
+            canvas.cursor_left.connect(self._on_cursor_left)
             canvas.measurement_created.connect(self.measurement_created.emit)
 
     def _on_canvas_selected(self, plane: str):
@@ -452,9 +452,11 @@ class ImageViewer2D(QWidget):
         # Delegatesr a view manager
         self._view_manager.set_image(image)
 
-        # Pre-calculate auto-fit zoom to avoid double rendering
-        if image and hasattr(image, "image_data") and image.image_data is not None:
-            self._pre_calculate_auto_fit(image)
+        # Defer fit-to-view until after the canvas renders the first frame.
+        # _pre_calculate_auto_fit used image.image_data.shape[:2] which for a 3D
+        # volume [slices, H, W] returns (slices, H) instead of (H, W), producing
+        # an incorrect zoom that required clicking "Fit" to correct.
+        QTimer.singleShot(0, self._fit_to_view)
 
         series_uid = (
             image.series_instance_uid
@@ -505,11 +507,15 @@ class ImageViewer2D(QWidget):
 
         return patient_id
 
-    def _change_layout(self, layout_text: str):
+    def _change_layout(self, _layout_text: str):
         """Cambiar layout delegando a view manager."""
-        mode = "single" if "Single" in layout_text else "quad"
+        # Use combo index (0=Single, 1=Quad) — language-independent
+        mode = "single" if self._layout_combo.currentIndex() == 0 else "quad"
         self._canvas_manager.set_layout_mode(mode)
-        self._layout_mode = mode  # Keep local state for now or remove if possible
+        self._layout_mode = mode
+
+        # Show/hide the cursor-sync button depending on layout
+        self._update_cursor_sync_visibility()
 
         # Update canvas with current image
         if self._current_image:
@@ -627,7 +633,13 @@ class ImageViewer2D(QWidget):
 
     def _on_plane_changed(self, plane_text: str):
         """Active plane change."""
-        plane_map = {"Axial": "axial", "Sagittal": "sagittal", "Coronal": "coronal"}
+        # Build map from TRANSLATED display text → internal plane name.
+        # Must use self.tr() so keys match whatever the combo shows.
+        plane_map = {
+            self.tr("Axial"):    "axial",
+            self.tr("Sagittal"): "sagittal",
+            self.tr("Coronal"):  "coronal",
+        }
         plane = plane_map.get(plane_text, "axial")
 
         if plane != self._active_view_plane:
@@ -909,7 +921,7 @@ class ImageViewer2D(QWidget):
     def _switch_to_3d_view(self) -> None:
         """Switch to 3D volume viewer mode."""
         try:
-            self._view_mode_button.setText("2D View")
+            self._view_mode_button.setText(self.tr("2D View"))
 
             if self._volume_viewer is None:
                 # CRITICAL: Pass parent to prevent ghost window
@@ -936,7 +948,7 @@ class ImageViewer2D(QWidget):
             self._transfer_masks_to_3d_viewer()
 
             current_selection = self._segmentation_selector.currentText()
-            if current_selection and current_selection != "None":
+            if current_selection and current_selection != self.tr("None"):
                 actual_overlay_id = self._resolve_overlay_id_for_3d(current_selection)
                 self.logger.info(
                     f"Mostrando máscara in 3D: '{current_selection}' → '{actual_overlay_id}'"
@@ -950,12 +962,12 @@ class ImageViewer2D(QWidget):
             # Revert button state on error
             self._is_3d_mode = False
             self._view_mode_button.setChecked(False)
-            self._view_mode_button.setText("3D View")
+            self._view_mode_button.setText(self.tr("3D View"))
 
     def _switch_to_2d_view(self) -> None:
         """Switch back to 2D viewer mode."""
         try:
-            self._view_mode_button.setText("3D View")
+            self._view_mode_button.setText(self.tr("3D View"))
             active_overlay_id = getattr(self, "_active_overlay_id", None)
 
             if self._volume_viewer:
@@ -1055,6 +1067,16 @@ class ImageViewer2D(QWidget):
                     self.logger.error(f"No mask data for overlay_id: {overlay_id}")
                     continue
 
+                # vtkMarchingCubes requires at least 2 slices to extract a surface.
+                # A 2D mask (shape [H, W]) passed as a 1-slice volume causes a VTK
+                # segfault that closes the application.  Skip and warn.
+                if len(mask_3d.shape) < 3:
+                    self.logger.warning(
+                        f"Skipping 2D mask '{overlay_id}' (shape {mask_3d.shape}) — "
+                        "3D viewer requires a full volume mask."
+                    )
+                    continue
+
                 self.logger.info(
                     f"Mask '{overlay_id}': shape={mask_3d.shape}, dtype={mask_3d.dtype}, non-zero={np.count_nonzero(mask_3d)}"
                 )
@@ -1087,27 +1109,109 @@ class ImageViewer2D(QWidget):
                 f"Error transferring masks to 3D viewer: {e}", exc_info=True
             )
 
-        if self._cursor_sync_enabled:
-            self._cursor_sync_button.setStyleSheet(
-                "QPushButton { background-color: #4A90E2; color: white; }"
-            )
-        else:
-            self._cursor_sync_button.setStyleSheet("")
+    def _on_cursor_moved(self, source_plane: str, norm_pos: QPointF):
+        """Draw synchronized crosshairs across all quad-view canvases.
 
-    def _on_cursor_moved(self, source_plane: str, position: QPointF):
-        """Handle cursor movement from any canvas for synchronization."""
+        Coordinate system
+        -----------------
+        norm_pos  — normalized position (0..1) from the source canvas.
+        All inter-canvas positions are also normalized so _draw_cross_hair can
+        scale to whatever pixmap size the rendering service produces (zoom,
+        spacing correction, etc.) without any offset.
+
+        Orientation convention (multi_view_manager_service slice extraction):
+            axial    [row, col] → row = Y (0..nY-1),  col = X (0..nX-1),  fixed Z
+            sagittal [row, col] → row = Z (0..nZ-1),  col = Y (0..nY-1),  fixed X
+            coronal  [row, col] → row = Z (0..nZ-1),  col = X (0..nX-1),  fixed Y
+        """
         if not self._cursor_sync_enabled or self._layout_mode != "quad":
             return
 
-        canvases_map = {
-            "axial": self._canvas_manager.get_canvas("axial"),
+        canvases = {
+            "axial":    self._canvas_manager.get_canvas("axial"),
             "sagittal": self._canvas_manager.get_canvas("sagittal"),
-            "coronal": self._canvas_manager.get_canvas("coronal"),
+            "coronal":  self._canvas_manager.get_canvas("coronal"),
         }
+        if not all(canvases.values()):
+            return
 
-        for plane, canvas in canvases_map.items():
-            if plane != source_plane:
-                canvas.update_cross_hair_position(position)
+        if not self._current_image or not hasattr(self._current_image, "image_data"):
+            return
+        shape = self._current_image.image_data.shape
+        if len(shape) < 3:
+            return
+        nZ, nY, nX = shape[0], shape[1], shape[2]
+
+        # norm_pos is in [0,1]; convert to fractional voxel coordinates (float)
+        nc = norm_pos.x()   # normalized column
+        nr = norm_pos.y()   # normalized row
+
+        # Fixed slice indices for each plane
+        Z = self._view_manager.get_slice_index("axial")
+        X = self._view_manager.get_slice_index("sagittal")
+        Y = self._view_manager.get_slice_index("coronal")
+
+        # Recover absolute 3-D voxel floats from the source canvas + its fixed slice,
+        # then re-normalize for each target plane.
+        if source_plane == "axial":
+            # col→X  row→Y
+            fX = nc * nX;  fY = nr * nY
+            positions = {
+                "axial":    QPointF(fX / nX,  fY / nY),   # self
+                "sagittal": QPointF(fY / nY,  Z  / nZ),   # col=Y, row=Z
+                "coronal":  QPointF(fX / nX,  Z  / nZ),   # col=X, row=Z
+            }
+        elif source_plane == "sagittal":
+            # col→Y  row→Z
+            fY = nc * nY;  fZ = nr * nZ
+            positions = {
+                "axial":    QPointF(X  / nX,  fY / nY),   # col=X, row=Y
+                "sagittal": QPointF(fY / nY,  fZ / nZ),   # self
+                "coronal":  QPointF(X  / nX,  fZ / nZ),   # col=X, row=Z
+            }
+        elif source_plane == "coronal":
+            # col→X  row→Z
+            fX = nc * nX;  fZ = nr * nZ
+            positions = {
+                "axial":    QPointF(fX / nX,  Y  / nY),   # col=X, row=Y
+                "sagittal": QPointF(Y  / nY,  fZ / nZ),   # col=Y, row=Z
+                "coronal":  QPointF(fX / nX,  fZ / nZ),   # self
+            }
+        else:
+            return
+
+        for plane, canvas in canvases.items():
+            canvas.update_cross_hair_position(positions[plane])
+
+    def _on_cursor_left(self, _source_plane: str):
+        """Clear crosshair from all canvases when cursor exits the quad view."""
+        if not self._cursor_sync_enabled or self._layout_mode != "quad":
+            return
+        for plane in ("axial", "sagittal", "coronal"):
+            canvas = self._canvas_manager.get_canvas(plane)
+            if canvas:
+                canvas.clear_cross_hair()
+
+    def _sync_overlay_to_all_canvas(self, overlay_id: str) -> None:
+        """Propagate an overlay redraw to every active canvas.
+
+        Called after a layout change (single → quad) or after returning from 3D
+        view, to ensure all canvases show the currently selected overlay.
+        The overlay must already be registered in the overlay service; this method
+        only triggers the repaint — the caller is responsible for setting visibility.
+        """
+        if not overlay_id or not self._overlay_service:
+            return
+        try:
+            series_uid = (
+                self._current_image.series_instance_uid
+                if self._current_image
+                and hasattr(self._current_image, "series_instance_uid")
+                else None
+            )
+            self._canvas_manager.update_display(series_uid)
+        except Exception as e:
+            self.logger.error(f"Error syncing overlay '{overlay_id}' to canvases: {e}")
 
     def _update_cursor_sync_visibility(self):
         """Update visibility of cursor sync button based on layout mode."""
@@ -1130,6 +1234,61 @@ class ImageViewer2D(QWidget):
             )
         else:
             self._cursor_sync_button.setStyleSheet("")
+
+    def retranslate_ui(self) -> None:
+        """Re-apply translatable strings on language change."""
+        if hasattr(self, "_lbl_layout"):
+            self._lbl_layout.setText(self.tr("Layout:"))
+        if hasattr(self, "_layout_combo"):
+            self._layout_combo.blockSignals(True)
+            current = self._layout_combo.currentIndex()
+            self._layout_combo.clear()
+            self._layout_combo.addItems([self.tr("Single View"), self.tr("Quad View")])
+            self._layout_combo.setCurrentIndex(current)
+            self._layout_combo.blockSignals(False)
+        if hasattr(self, "_lbl_display"):
+            self._lbl_display.setText(self.tr("Display:"))
+        if hasattr(self, "_lbl_slice"):
+            self._lbl_slice.setText(self.tr("Slice:"))
+        if hasattr(self, "_lbl_plane"):
+            self._lbl_plane.setText(self.tr("Plane:"))
+        if hasattr(self, "_lbl_zoom"):
+            self._lbl_zoom.setText(self.tr("Zoom:"))
+        if hasattr(self, "_fit_button"):
+            self._fit_button.setText(self.tr("Fit"))
+        if hasattr(self, "_cursor_sync_button"):
+            self._cursor_sync_button.setText(self.tr("Sync Cursors"))
+            self._cursor_sync_button.setToolTip(self.tr("Enable/Disable synchronized cross-hair cursors"))
+        if hasattr(self, "_lbl_wl"):
+            self._lbl_wl.setText(self.tr("W/L:"))
+        if hasattr(self, "_view_mode_button"):
+            if self._is_3d_mode:
+                self._view_mode_button.setText(self.tr("2D View"))
+            else:
+                self._view_mode_button.setText(self.tr("3D View"))
+        # Plane combo — block signals so _on_plane_changed doesn't fire during retranslation
+        if hasattr(self, "_plane_combo"):
+            self._plane_combo.blockSignals(True)
+            current_plane = self._plane_combo.currentIndex()
+            self._plane_combo.clear()
+            self._plane_combo.addItems([self.tr("Axial"), self.tr("Sagittal"), self.tr("Coronal")])
+            self._plane_combo.setCurrentIndex(current_plane)
+            self._plane_combo.blockSignals(False)
+        # Segmentation selector — only refresh the "None" placeholder (index 0)
+        if hasattr(self, "_segmentation_selector") and self._segmentation_selector.count() > 0:
+            self._segmentation_selector.setItemText(0, self.tr("None"))
+        # Tooltip on segmentation selector
+        if hasattr(self, "_segmentation_selector"):
+            self._segmentation_selector.setToolTip(
+                self.tr("Display: choose which segmentation overlay to show in the viewer.\n"
+                        "Use the panel's Edit Target selector to choose what to paint on.")
+            )
+
+    def changeEvent(self, event) -> None:
+        from PyQt6.QtCore import QEvent
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
 
     def get_rendering_service(self) -> ImageRenderingService:
         return self._rendering_service

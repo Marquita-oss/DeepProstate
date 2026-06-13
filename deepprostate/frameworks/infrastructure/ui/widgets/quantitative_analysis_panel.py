@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import (
     QTabWidget,
     QSizePolicy,
 )
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QEvent
 from PyQt6.QtGui import QFont, QPixmap, QPainter, QColor
 import logging
 import numpy as np
@@ -58,10 +58,10 @@ class QuantitativeAnalysisPanel(QWidget):
         layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(8)
 
-        title_label = QLabel("Quantitative Analysis")
-        title_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
-        title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(title_label)
+        self._title_label = QLabel(self.tr("Quantitative Analysis"))
+        self._title_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
+        self._title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self._title_label)
 
         self._tab_widget = QTabWidget()
         self._tab_widget.setStyleSheet(
@@ -73,13 +73,13 @@ class QuantitativeAnalysisPanel(QWidget):
         )
 
         self._metrics_tab = self._create_metrics_tab()
-        self._tab_widget.addTab(self._metrics_tab, "📊 Image Metrics")
+        self._tab_widget.addTab(self._metrics_tab, self.tr("📊 Image Metrics"))
 
         self._roi_tab = self._create_roi_analysis_tab()
-        self._tab_widget.addTab(self._roi_tab, "🎯 ROI Analysis")
+        self._tab_widget.addTab(self._roi_tab, self.tr("🎯 ROI Analysis"))
 
         self._histogram_tab = self._create_histogram_tab()
-        self._tab_widget.addTab(self._histogram_tab, "📈 Histograms")
+        self._tab_widget.addTab(self._histogram_tab, self.tr("📈 Histograms"))
 
         layout.addWidget(self._tab_widget)
 
@@ -117,10 +117,10 @@ class QuantitativeAnalysisPanel(QWidget):
         widget = QWidget()
         layout = QVBoxLayout(widget)
 
-        mask_info_group = QGroupBox("Segmentation Mask Information")
-        mask_info_layout = QVBoxLayout(mask_info_group)
+        self._grp_mask_info = QGroupBox(self.tr("Segmentation Mask Information"))
+        mask_info_layout = QVBoxLayout(self._grp_mask_info)
 
-        self._selected_mask_label = QLabel("No mask selected")
+        self._selected_mask_label = QLabel(self.tr("No mask selected"))
         self._selected_mask_label.setStyleSheet(
             """
             QLabel {
@@ -136,15 +136,15 @@ class QuantitativeAnalysisPanel(QWidget):
         self._selected_mask_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         mask_info_layout.addWidget(self._selected_mask_label)
 
-        layout.addWidget(mask_info_group, 0)
+        layout.addWidget(self._grp_mask_info, 0)
 
-        slice_analysis_group = QGroupBox("Slice-by-Slice Analysis")
-        slice_layout = QVBoxLayout(slice_analysis_group)
+        self._grp_slice = QGroupBox(self.tr("Slice-by-Slice Analysis"))
+        slice_layout = QVBoxLayout(self._grp_slice)
 
         self._slice_table = QTableWidget()
         self._slice_table.setColumnCount(5)
         self._slice_table.setHorizontalHeaderLabels(
-            ["Slice#", "Area (px²)", "Mean Intensity", "Std Dev", "SNR (dB)"]
+            [self.tr("Slice#"), self.tr("Area (px²)"), self.tr("Mean Intensity"), self.tr("Std Dev"), self.tr("SNR (dB)")]
         )
         self._slice_table.setMinimumHeight(200)
         self._slice_table.setSizePolicy(
@@ -166,20 +166,17 @@ class QuantitativeAnalysisPanel(QWidget):
         slice_layout.addWidget(self._slice_table, 1)
 
         analysis_controls_layout = QHBoxLayout()
-        self._refresh_analysis_button = QPushButton("🔄 Refresh Analysis")
-        self._refresh_analysis_button.setToolTip(
-            "Recalculate ROI analysis for current mask"
-        )
-        self._export_roi_button = QPushButton("💾 Export ROI Data")
-        self._export_roi_button.setToolTip("Export slice analysis to CSV")
+        self._refresh_analysis_button = QPushButton(self.tr("🔄 Refresh Analysis"))
+        self._refresh_analysis_button.setToolTip(self.tr("Recalculate ROI analysis for current mask"))
+        self._export_roi_button = QPushButton(self.tr("💾 Export ROI Data"))
+        self._export_roi_button.setToolTip(self.tr("Export slice analysis to CSV"))
 
         analysis_controls_layout.addWidget(self._refresh_analysis_button)
         analysis_controls_layout.addWidget(self._export_roi_button)
         analysis_controls_layout.addStretch()
 
         slice_layout.addLayout(analysis_controls_layout, 0)
-
-        layout.addWidget(slice_analysis_group, 1)
+        layout.addWidget(self._grp_slice, 1)
 
         self._current_mask_data = None
         self._current_slice_index = 0
@@ -191,23 +188,24 @@ class QuantitativeAnalysisPanel(QWidget):
         widget = QWidget()
         layout = QVBoxLayout(widget)
 
-        histogram_controls = QGroupBox("Histogram Controls")
-        histogram_controls.setMaximumHeight(200)
-        controls_layout = QGridLayout(histogram_controls)
+        self._grp_histogram = QGroupBox(self.tr("Histogram Controls"))
+        self._grp_histogram.setMaximumHeight(200)
+        controls_layout = QGridLayout(self._grp_histogram)
 
-        controls_layout.addWidget(QLabel("Bins:"), 0, 0)
+        self._lbl_bins = QLabel(self.tr("Bins:"))
+        controls_layout.addWidget(self._lbl_bins, 0, 0)
         self._histogram_bins_spinbox = QSpinBox()
         self._histogram_bins_spinbox.setRange(10, 500)
         self._histogram_bins_spinbox.setValue(256)
         controls_layout.addWidget(self._histogram_bins_spinbox, 0, 1)
 
-        self._show_cumulative_checkbox = QCheckBox("Show Cumulative")
+        self._show_cumulative_checkbox = QCheckBox(self.tr("Show Cumulative"))
         controls_layout.addWidget(self._show_cumulative_checkbox, 1, 0, 1, 2)
 
-        self._generate_histogram_button = QPushButton("📈 Generate Histogram")
+        self._generate_histogram_button = QPushButton(self.tr("📈 Generate Histogram"))
         controls_layout.addWidget(self._generate_histogram_button, 2, 0, 1, 2)
 
-        layout.addWidget(histogram_controls, 0)
+        layout.addWidget(self._grp_histogram, 0)
 
         self._histogram_canvas = self._create_histogram_canvas()
         layout.addWidget(self._histogram_canvas, 1)
@@ -231,12 +229,14 @@ class QuantitativeAnalysisPanel(QWidget):
         return canvas
 
     def _create_results_area(self) -> QGroupBox:
-        group = QGroupBox("Analysis Results")
-        layout = QVBoxLayout(group)
+        self._grp_results = QGroupBox(self.tr("Analysis Results"))
+        layout = QVBoxLayout(self._grp_results)
 
         self._results_table = QTableWidget()
         self._results_table.setColumnCount(3)
-        self._results_table.setHorizontalHeaderLabels(["Metric", "Value", "Unit"])
+        self._results_table.setHorizontalHeaderLabels(
+            [self.tr("Metric"), self.tr("Value"), self.tr("Unit")]
+        )
         self._results_table.setMinimumHeight(300)
         self._results_table.setSizePolicy(
             QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding
@@ -246,31 +246,81 @@ class QuantitativeAnalysisPanel(QWidget):
         self._results_text = QTextEdit()
         self._results_text.setMinimumHeight(40)
         self._results_text.setPlaceholderText(
-            "Detailed analysis results will appear here..."
+            self.tr("Detailed analysis results will appear here...")
         )
         self._results_text.setSizePolicy(
             QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding
         )
         layout.addWidget(self._results_text, 1)
 
-        return group
+        return self._grp_results
 
     def _create_action_buttons(self) -> QHBoxLayout:
         layout = QHBoxLayout()
 
-        self._export_csv_button = QPushButton("💾 Export CSV")
-        self._export_csv_button.setToolTip("Export results to CSV file")
+        self._export_csv_button = QPushButton(self.tr("💾 Export CSV"))
+        self._export_csv_button.setToolTip(self.tr("Export results to CSV file"))
         layout.addWidget(self._export_csv_button)
 
-        self._export_pdf_button = QPushButton("📄 Export PDF")
-        self._export_pdf_button.setToolTip("Export results to PDF report")
+        self._export_pdf_button = QPushButton(self.tr("📄 Export PDF"))
+        self._export_pdf_button.setToolTip(self.tr("Export results to PDF report"))
         layout.addWidget(self._export_pdf_button)
 
-        self._clear_results_button = QPushButton("🗑️ Clear Results")
-        self._clear_results_button.setToolTip("Clear all analysis results")
+        self._clear_results_button = QPushButton(self.tr("🗑️ Clear Results"))
+        self._clear_results_button.setToolTip(self.tr("Clear all analysis results"))
         layout.addWidget(self._clear_results_button)
 
         return layout
+
+    def retranslate_ui(self) -> None:
+        """Re-apply translatable strings on language change."""
+        if hasattr(self, "_title_label"):
+            self._title_label.setText(self.tr("Quantitative Analysis"))
+        if hasattr(self, "_tab_widget"):
+            self._tab_widget.setTabText(0, self.tr("📊 Image Metrics"))
+            self._tab_widget.setTabText(1, self.tr("🎯 ROI Analysis"))
+            self._tab_widget.setTabText(2, self.tr("📈 Histograms"))
+        for attr, text in (
+            ("_selected_mask_label",      "No mask selected"),
+            ("_refresh_analysis_button",  "🔄 Refresh Analysis"),
+            ("_export_roi_button",        "💾 Export ROI Data"),
+            ("_generate_histogram_button","📈 Generate Histogram"),
+            ("_show_cumulative_checkbox", "Show Cumulative"),
+            ("_export_csv_button",        "💾 Export CSV"),
+            ("_export_pdf_button",        "📄 Export PDF"),
+            ("_clear_results_button",     "🗑️ Clear Results"),
+        ):
+            w = getattr(self, attr, None)
+            if w: w.setText(self.tr(text))
+        for attr, title in (
+            ("_grp_mask_info",  "Segmentation Mask Information"),
+            ("_grp_slice",      "Slice-by-Slice Analysis"),
+            ("_grp_histogram",  "Histogram Controls"),
+            ("_grp_results",    "Analysis Results"),
+        ):
+            w = getattr(self, attr, None)
+            if w: w.setTitle(self.tr(title))
+        if hasattr(self, "_lbl_bins"):
+            self._lbl_bins.setText(self.tr("Bins:"))
+        # Refresh table headers (set at creation with tr(), must refresh on language change)
+        if hasattr(self, "_slice_table"):
+            self._slice_table.setHorizontalHeaderLabels([
+                self.tr("Slice#"), self.tr("Area (px²)"),
+                self.tr("Mean Intensity"), self.tr("Std Dev"), self.tr("SNR (dB)")
+            ])
+        if hasattr(self, "_results_table"):
+            self._results_table.setHorizontalHeaderLabels([
+                self.tr("Metric"), self.tr("Value"), self.tr("Unit")
+            ])
+        if hasattr(self, "_results_text"):
+            self._results_text.setPlaceholderText(
+                self.tr("Detailed analysis results will appear here...")
+            )
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
 
     def _setup_connections(self) -> None:
         self._refresh_analysis_button.clicked.connect(self._refresh_roi_analysis)
@@ -299,11 +349,11 @@ class QuantitativeAnalysisPanel(QWidget):
         self.logger.info(f"Mask selection changed: {mask_name}")
 
         if (
-            mask_name == "No segmentation loaded"
-            or mask_name == "None"
+            mask_name == self.tr("No segmentation loaded")
+            or mask_name == self.tr("None")
             or not mask_name
         ):
-            self._selected_mask_label.setText("No mask selected")
+            self._selected_mask_label.setText(self.tr("No mask selected"))
             self._slice_table.setRowCount(0)
             self._current_mask_data = None
             return

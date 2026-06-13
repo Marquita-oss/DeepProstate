@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - os: ubuntu-20.04      # GLIBC 2.31 — compatible con sistemas desde 2020
             platform: linux-x86_64
             artifact_name: DeepProstate-linux-x86_64
 
@@ -81,6 +81,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: choco install innosetup --no-progress -y
+
+      - name: Download Visual C++ Redistributable
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" `
+            -OutFile "dist\vc_redist.x64.exe" -UseBasicParsing
 
       - name: Create Windows installer
         if: runner.os == 'Windows'

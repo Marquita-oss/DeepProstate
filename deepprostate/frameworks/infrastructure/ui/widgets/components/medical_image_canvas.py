@@ -38,6 +38,7 @@ class MedicalImageCanvas(QLabel):
     zoom_changed = pyqtSignal(float)
     keyboard_navigation = pyqtSignal(str, str)
     cursor_moved = pyqtSignal(str, QPointF)
+    cursor_left  = pyqtSignal(str)          # emitted when cursor leaves this canvas
 
     def __init__(self, plane: str = "axial"):
         super().__init__()
@@ -252,7 +253,13 @@ class MedicalImageCanvas(QLabel):
 
             intensity = self._sample_pixel_intensity(x, y)
             self.pixel_hovered.emit(x, y, intensity)
-            self.cursor_moved.emit(self._plane, QPointF(x, y))
+
+            # Emit NORMALIZED position (0..1) so _draw_cross_hair can scale
+            # correctly regardless of the rendered pixmap size (zoom, spacing).
+            img_h, img_w = self._current_image_data.shape[:2]
+            norm_x = x / img_w if img_w > 0 else 0.0
+            norm_y = y / img_h if img_h > 0 else 0.0
+            self.cursor_moved.emit(self._plane, QPointF(norm_x, norm_y))
 
     def mouseReleaseEvent(self, event: QMouseEvent):
         self._is_panning = False
@@ -477,15 +484,29 @@ class MedicalImageCanvas(QLabel):
     def set_cursor_sync_enabled(self, enabled: bool):
         """Habilita/deshabilita los cursores sincronizados."""
         self._cursor_sync_enabled = enabled
-        self._show_cross_hair = False  # Resetear cuando se deshabilita
-        self._update_timer.start(16)  # Deferred update
+        # Mouse tracking must be on so mouseMoveEvent fires on hover (no button held).
+        self.setMouseTracking(enabled)
+        if not enabled:
+            self._show_cross_hair = False
+        self._update_timer.start(16)
 
     def update_cross_hair_position(self, position: QPointF):
         """Actualiza la posición of the cross-hair from otra vista."""
         if self._cursor_sync_enabled:
             self._cross_hair_position = position
             self._show_cross_hair = True
-            self._update_timer.start(16)  # Deferred update
+            self._update_timer.start(16)
+
+    def clear_cross_hair(self):
+        """Oculta el crosshair (el cursor salió de todos los canvases)."""
+        self._show_cross_hair = False
+        self._update_timer.start(16)
+
+    def leaveEvent(self, event):
+        """Cuando el cursor sale del canvas, notifica al coordinador para limpiar."""
+        if self._cursor_sync_enabled:
+            self.cursor_left.emit(self._plane)
+        super().leaveEvent(event)
 
     def _draw_cross_hair(self, pixmap: QPixmap) -> QPixmap:
         """Dibuja cross-hair in the pixmap."""
@@ -504,14 +525,13 @@ class MedicalImageCanvas(QLabel):
             width = result_pixmap.width()
             height = result_pixmap.height()
 
-            x = int(self._cross_hair_position.x())
-            y = int(self._cross_hair_position.y())
+            # Position is normalized (0..1); scale to actual pixmap dimensions so
+            # the crosshair is correct regardless of zoom or spacing correction.
+            x = int(self._cross_hair_position.x() * width)
+            y = int(self._cross_hair_position.y() * height)
 
-            # Validate que las coordenadas están dentro of the pixmap
             if 0 <= x < width and 0 <= y < height:
-                # Línea vertical
                 painter.drawLine(x, 0, x, height)
-                # Línea horizontal
                 painter.drawLine(0, y, width, y)
 
         finally:

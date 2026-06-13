@@ -25,7 +25,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QSizePolicy,
 )
-from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot, QSize
+from PyQt6.QtCore import Qt, pyqtSignal, pyqtSlot, QSize, QEvent
 from PyQt6.QtGui import QFont
 
 from deepprostate.core.domain.entities.medical_image import MedicalImage
@@ -132,119 +132,94 @@ class ImageInformationPanel(QWidget):
         return QSize(280, 400)  # Mínimo for mostrar al menos 2-3 secciones
 
     def _create_patient_section(self, parent_layout: QVBoxLayout):
-        """Crea sección of información of the paciente."""
-        self.patient_group = QGroupBox("👤 Patient Demographics")
+        self.patient_group = QGroupBox(self.tr("👤 Patient Demographics"))
         self.patient_group.setFlat(False)
         patient_layout = QGridLayout(self.patient_group)
-
-        # Labels for información of the paciente
         self.patient_name_label = QLabel("N/A")
         self.patient_id_label = QLabel("N/A")
         self.patient_birth_label = QLabel("N/A")
         self.patient_sex_label = QLabel("N/A")
         self.patient_age_label = QLabel("N/A")
-
-        # Layout of la información
-        patient_layout.addWidget(QLabel("Name:"), 0, 0)
-        patient_layout.addWidget(self.patient_name_label, 0, 1)
-        patient_layout.addWidget(QLabel("ID:"), 1, 0)
-        patient_layout.addWidget(self.patient_id_label, 1, 1)
-        patient_layout.addWidget(QLabel("Birth Date:"), 2, 0)
+        self._fl_pat_name  = QLabel(self.tr("Name:"));       patient_layout.addWidget(self._fl_pat_name,  0, 0)
+        patient_layout.addWidget(self.patient_name_label,  0, 1)
+        self._fl_pat_id    = QLabel(self.tr("ID:"));         patient_layout.addWidget(self._fl_pat_id,    1, 0)
+        patient_layout.addWidget(self.patient_id_label,    1, 1)
+        self._fl_pat_birth = QLabel(self.tr("Birth Date:")); patient_layout.addWidget(self._fl_pat_birth, 2, 0)
         patient_layout.addWidget(self.patient_birth_label, 2, 1)
-        patient_layout.addWidget(QLabel("Sex:"), 3, 0)
-        patient_layout.addWidget(self.patient_sex_label, 3, 1)
-        patient_layout.addWidget(QLabel("Age:"), 4, 0)
-        patient_layout.addWidget(self.patient_age_label, 4, 1)
-
+        self._fl_pat_sex   = QLabel(self.tr("Sex:"));        patient_layout.addWidget(self._fl_pat_sex,   3, 0)
+        patient_layout.addWidget(self.patient_sex_label,   3, 1)
+        self._fl_pat_age   = QLabel(self.tr("Age:"));        patient_layout.addWidget(self._fl_pat_age,   4, 0)
+        patient_layout.addWidget(self.patient_age_label,   4, 1)
         parent_layout.addWidget(self.patient_group)
 
     def _create_study_section(self, parent_layout: QVBoxLayout):
-        """Crea sección of información of the estudio."""
-        self.study_group = QGroupBox("📁 Study Information")
+        self.study_group = QGroupBox(self.tr("📁 Study Information"))
         study_layout = QGridLayout(self.study_group)
-
-        # Labels for información of the estudio
         self.study_description_label = QLabel("N/A")
         self.study_date_label = QLabel("N/A")
         self.study_time_label = QLabel("N/A")
         self.study_uid_label = QLabel("N/A")
         self.referring_physician_label = QLabel("N/A")
-
-        # Layout of la información
-        study_layout.addWidget(QLabel("Description:"), 0, 0)
+        self._fl_std_desc   = QLabel(self.tr("Description:")); study_layout.addWidget(self._fl_std_desc,   0, 0)
         study_layout.addWidget(self.study_description_label, 0, 1)
-        study_layout.addWidget(QLabel("Date:"), 1, 0)
-        study_layout.addWidget(self.study_date_label, 1, 1)
-        study_layout.addWidget(QLabel("Time:"), 2, 0)
-        study_layout.addWidget(self.study_time_label, 2, 1)
-        study_layout.addWidget(QLabel("Study UID:"), 3, 0)
-        study_layout.addWidget(self.study_uid_label, 3, 1)
-        study_layout.addWidget(QLabel("Physician:"), 4, 0)
+        self._fl_std_date   = QLabel(self.tr("Date:"));        study_layout.addWidget(self._fl_std_date,   1, 0)
+        study_layout.addWidget(self.study_date_label,        1, 1)
+        self._fl_std_time   = QLabel(self.tr("Time:"));        study_layout.addWidget(self._fl_std_time,   2, 0)
+        study_layout.addWidget(self.study_time_label,        2, 1)
+        self._fl_std_uid    = QLabel(self.tr("Study UID:"));   study_layout.addWidget(self._fl_std_uid,    3, 0)
+        study_layout.addWidget(self.study_uid_label,         3, 1)
+        self._fl_std_phys   = QLabel(self.tr("Physician:"));   study_layout.addWidget(self._fl_std_phys,   4, 0)
         study_layout.addWidget(self.referring_physician_label, 4, 1)
-
         parent_layout.addWidget(self.study_group)
 
     def _create_series_section(self, parent_layout: QVBoxLayout):
-        """Crea sección of información of la serie."""
-        self.series_group = QGroupBox("📄 Series Information")
+        self.series_group = QGroupBox(self.tr("📄 Series Information"))
         series_layout = QGridLayout(self.series_group)
-
-        # Labels for información of la serie
         self.series_description_label = QLabel("N/A")
         self.series_number_label = QLabel("N/A")
         self.series_uid_label = QLabel("N/A")
         self.modality_label = QLabel("N/A")
         self.sequence_name_label = QLabel("N/A")
         self.body_part_label = QLabel("N/A")
-
-        # Layout of la información
-        series_layout.addWidget(QLabel("Description:"), 0, 0)
+        self._fl_ser_desc  = QLabel(self.tr("Description:"));  series_layout.addWidget(self._fl_ser_desc,  0, 0)
         series_layout.addWidget(self.series_description_label, 0, 1)
-        series_layout.addWidget(QLabel("Number:"), 1, 0)
-        series_layout.addWidget(self.series_number_label, 1, 1)
-        series_layout.addWidget(QLabel("Series UID:"), 2, 0)
-        series_layout.addWidget(self.series_uid_label, 2, 1)
-        series_layout.addWidget(QLabel("Modality:"), 3, 0)
-        series_layout.addWidget(self.modality_label, 3, 1)
-        series_layout.addWidget(QLabel("Sequence:"), 4, 0)
-        series_layout.addWidget(self.sequence_name_label, 4, 1)
-        series_layout.addWidget(QLabel("Body Part:"), 5, 0)
-        series_layout.addWidget(self.body_part_label, 5, 1)
-
+        self._fl_ser_num   = QLabel(self.tr("Number:"));        series_layout.addWidget(self._fl_ser_num,   1, 0)
+        series_layout.addWidget(self.series_number_label,      1, 1)
+        self._fl_ser_uid   = QLabel(self.tr("Series UID:"));    series_layout.addWidget(self._fl_ser_uid,   2, 0)
+        series_layout.addWidget(self.series_uid_label,         2, 1)
+        self._fl_ser_mod   = QLabel(self.tr("Modality:"));      series_layout.addWidget(self._fl_ser_mod,   3, 0)
+        series_layout.addWidget(self.modality_label,           3, 1)
+        self._fl_ser_seq   = QLabel(self.tr("Sequence:"));      series_layout.addWidget(self._fl_ser_seq,   4, 0)
+        series_layout.addWidget(self.sequence_name_label,      4, 1)
+        self._fl_ser_body  = QLabel(self.tr("Body Part:"));     series_layout.addWidget(self._fl_ser_body,  5, 0)
+        series_layout.addWidget(self.body_part_label,          5, 1)
         parent_layout.addWidget(self.series_group)
 
     def _create_image_properties_section(self, parent_layout: QVBoxLayout):
-        """Crea sección of propiedades técnicas of la imagen."""
-        self.image_props_group = QGroupBox("🖼️ Image Properties")
+        self.image_props_group = QGroupBox(self.tr("🖼️ Image Properties"))
         props_layout = QGridLayout(self.image_props_group)
-
-        # Labels for propiedades of la imagen
         self.dimensions_label = QLabel("N/A")
         self.spacing_label = QLabel("N/A")
         self.slice_thickness_label = QLabel("N/A")
         self.orientation_label = QLabel("N/A")
         self.data_type_label = QLabel("N/A")
         self.file_size_label = QLabel("N/A")
-
-        # Layout of la información
-        props_layout.addWidget(QLabel("Dimensions:"), 0, 0)
-        props_layout.addWidget(self.dimensions_label, 0, 1)
-        props_layout.addWidget(QLabel("Spacing:"), 1, 0)
-        props_layout.addWidget(self.spacing_label, 1, 1)
-        props_layout.addWidget(QLabel("Slice Thickness:"), 2, 0)
-        props_layout.addWidget(self.slice_thickness_label, 2, 1)
-        props_layout.addWidget(QLabel("Orientation:"), 3, 0)
-        props_layout.addWidget(self.orientation_label, 3, 1)
-        props_layout.addWidget(QLabel("Data Type:"), 4, 0)
-        props_layout.addWidget(self.data_type_label, 4, 1)
-        props_layout.addWidget(QLabel("File Size:"), 5, 0)
-        props_layout.addWidget(self.file_size_label, 5, 1)
-
+        self._fl_img_dim   = QLabel(self.tr("Dimensions:"));      props_layout.addWidget(self._fl_img_dim,   0, 0)
+        props_layout.addWidget(self.dimensions_label,             0, 1)
+        self._fl_img_spc   = QLabel(self.tr("Spacing:"));         props_layout.addWidget(self._fl_img_spc,   1, 0)
+        props_layout.addWidget(self.spacing_label,                1, 1)
+        self._fl_img_thick = QLabel(self.tr("Slice Thickness:")); props_layout.addWidget(self._fl_img_thick, 2, 0)
+        props_layout.addWidget(self.slice_thickness_label,        2, 1)
+        self._fl_img_ori   = QLabel(self.tr("Orientation:"));     props_layout.addWidget(self._fl_img_ori,   3, 0)
+        props_layout.addWidget(self.orientation_label,            3, 1)
+        self._fl_img_dtype = QLabel(self.tr("Data Type:"));       props_layout.addWidget(self._fl_img_dtype, 4, 0)
+        props_layout.addWidget(self.data_type_label,              4, 1)
+        self._fl_img_size  = QLabel(self.tr("File Size:"));       props_layout.addWidget(self._fl_img_size,  5, 0)
+        props_layout.addWidget(self.file_size_label,              5, 1)
         parent_layout.addWidget(self.image_props_group)
 
     def _create_dicom_metadata_section(self, parent_layout: QVBoxLayout):
-        """Crea sección of metadata DICOM completo."""
-        self.dicom_group = QGroupBox("🏥 DICOM Metadata")
+        self.dicom_group = QGroupBox(self.tr("🏥 DICOM Metadata"))
         dicom_layout = QVBoxLayout(self.dicom_group)
 
         # Text area for metadata completo
@@ -436,7 +411,7 @@ class ImageInformationPanel(QWidget):
 
     def _clear_patient_info(self):
         """Limpia información of the paciente."""
-        self.patient_name_label.setText("No image loaded")
+        self.patient_name_label.setText(self.tr("No image loaded"))
         self.patient_id_label.setText("N/A")
         self.patient_birth_label.setText("N/A")
         self.patient_sex_label.setText("N/A")
@@ -444,7 +419,7 @@ class ImageInformationPanel(QWidget):
 
     def _clear_study_info(self):
         """Limpia información of the estudio."""
-        self.study_description_label.setText("No image loaded")
+        self.study_description_label.setText(self.tr("No image loaded"))
         self.study_date_label.setText("N/A")
         self.study_time_label.setText("N/A")
         self.study_uid_label.setText("N/A")
@@ -452,7 +427,7 @@ class ImageInformationPanel(QWidget):
 
     def _clear_series_info(self):
         """Limpia información of la serie."""
-        self.series_description_label.setText("No image loaded")
+        self.series_description_label.setText(self.tr("No image loaded"))
         self.series_number_label.setText("N/A")
         self.series_uid_label.setText("N/A")
         self.modality_label.setText("N/A")
@@ -474,11 +449,11 @@ class ImageInformationPanel(QWidget):
 
     def get_sections(self) -> dict:
         return {
-            "patient": "👤 Patient Demographics",
-            "study": "📁 Study Information",
-            "series": "📄 Series Information",
-            "image_props": "🖼️ Image Properties",
-            "dicom": "🏥 DICOM Metadata",
+            "patient":     self.tr("👤 Patient Demographics"),
+            "study":       self.tr("📁 Study Information"),
+            "series":      self.tr("📄 Series Information"),
+            "image_props": self.tr("🖼️ Image Properties"),
+            "dicom":       self.tr("🏥 DICOM Metadata"),
         }
 
     def set_section_visible(self, section_id: str, visible: bool) -> None:
@@ -491,3 +466,41 @@ class ImageInformationPanel(QWidget):
         }
         if section_id in group_map:
             group_map[section_id].setVisible(visible)
+
+    def retranslate_ui(self) -> None:
+        self.patient_group.setTitle(self.tr("👤 Patient Demographics"))
+        self._fl_pat_name.setText(self.tr("Name:"))
+        self._fl_pat_id.setText(self.tr("ID:"))
+        self._fl_pat_birth.setText(self.tr("Birth Date:"))
+        self._fl_pat_sex.setText(self.tr("Sex:"))
+        self._fl_pat_age.setText(self.tr("Age:"))
+
+        self.study_group.setTitle(self.tr("📁 Study Information"))
+        self._fl_std_desc.setText(self.tr("Description:"))
+        self._fl_std_date.setText(self.tr("Date:"))
+        self._fl_std_time.setText(self.tr("Time:"))
+        self._fl_std_uid.setText(self.tr("Study UID:"))
+        self._fl_std_phys.setText(self.tr("Physician:"))
+
+        self.series_group.setTitle(self.tr("📄 Series Information"))
+        self._fl_ser_desc.setText(self.tr("Description:"))
+        self._fl_ser_num.setText(self.tr("Number:"))
+        self._fl_ser_uid.setText(self.tr("Series UID:"))
+        self._fl_ser_mod.setText(self.tr("Modality:"))
+        self._fl_ser_seq.setText(self.tr("Sequence:"))
+        self._fl_ser_body.setText(self.tr("Body Part:"))
+
+        self.image_props_group.setTitle(self.tr("🖼️ Image Properties"))
+        self._fl_img_dim.setText(self.tr("Dimensions:"))
+        self._fl_img_spc.setText(self.tr("Spacing:"))
+        self._fl_img_thick.setText(self.tr("Slice Thickness:"))
+        self._fl_img_ori.setText(self.tr("Orientation:"))
+        self._fl_img_dtype.setText(self.tr("Data Type:"))
+        self._fl_img_size.setText(self.tr("File Size:"))
+
+        self.dicom_group.setTitle(self.tr("🏥 DICOM Metadata"))
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)

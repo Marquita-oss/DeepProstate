@@ -352,6 +352,25 @@ class CollapsibleSidebar(QWidget):
         # Sidebar is always expanded, just select panel
         self._select_panel(panel_name)
 
+    def retranslate_panel_names(self, names: dict) -> None:
+        """Update panel display names and refresh tooltips/header after a language change.
+
+        Args:
+            names: {panel_id: translated_display_name}
+        """
+        with QMutexLocker(self._state_mutex):
+            for panel_id, display_name in names.items():
+                self._panel_names[panel_id] = display_name
+
+        # Refresh tooltip on each icon button
+        for panel_id, btn in self._menu_items.items():
+            name = self._panel_names.get(panel_id, panel_id)
+            btn.setToolTip(name)
+
+        # Refresh the expanded header if the current panel is visible
+        if hasattr(self, "_panel_header") and self._current_panel in self._panel_names:
+            self._panel_header.setText(self._panel_names[self._current_panel])
+
     def get_panel_names(self) -> List[str]:
         """Get list of all available panel names."""
         with QMutexLocker(self._state_mutex):

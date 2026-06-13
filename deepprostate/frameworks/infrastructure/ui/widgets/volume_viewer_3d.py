@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QScrollArea,
 )
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QEvent
 from PyQt6.QtGui import QFont
 
 try:
@@ -149,27 +149,25 @@ class VolumeViewer3D(QWidget):
     def _create_main_controls_section(self, layout: QVBoxLayout):
         title_layout = QHBoxLayout()
 
-        title_label = QLabel("Volume Rendering")
+        self._title_label = QLabel(self.tr("Volume Rendering"))
         title_font = QFont("Segoe UI", 12, QFont.Weight.Bold)
-        title_label.setFont(title_font)
-        title_label.setStyleSheet("color: rgb(255, 255, 255); margin-bottom: 10px;")
-        title_layout.addWidget(title_label)
+        self._title_label.setFont(title_font)
+        self._title_label.setStyleSheet("color: rgb(255, 255, 255); margin-bottom: 10px;")
+        title_layout.addWidget(self._title_label)
 
         self._color_scheme_combo = QComboBox()
         self._color_scheme_combo.setMinimumWidth(140)
         self._color_scheme_combo.setMaximumHeight(30)
-        self._color_scheme_combo.addItems(
-            [
-                "Standard Medical",
-                "Bone/Tissue",
-                "Angiography",
-                "Rainbow Medical",
-                "Grayscale Enhanced",
-                "Hot Iron",
-                "PET/CT",
-                "Prostate Specific",
-            ]
-        )
+        self._color_scheme_combo.addItems([
+            self.tr("Standard Medical"),
+            self.tr("Bone/Tissue"),
+            self.tr("Angiography"),
+            self.tr("Rainbow Medical"),
+            self.tr("Grayscale Enhanced"),
+            self.tr("Hot Iron"),
+            self.tr("PET/CT"),
+            self.tr("Prostate Specific"),
+        ])
         self._color_scheme_combo.setStyleSheet(
             """
             QComboBox {
@@ -198,17 +196,17 @@ class VolumeViewer3D(QWidget):
 
         layout.addLayout(title_layout)
 
-        self._load_button = QPushButton("Load Volume Data")
+        self._load_button = QPushButton(self.tr("Load Volume Data"))
         self._load_button.setMinimumHeight(40)
         self._load_button.setEnabled(False)
         self._setup_button_style(self._load_button, "#405cf5")
         layout.addWidget(self._load_button)
 
-        iso_group = QGroupBox("ISO Surface Value")
-        iso_group.setStyleSheet(
+        self._grp_iso = QGroupBox(self.tr("ISO Surface Value"))
+        self._grp_iso.setStyleSheet(
             "QGroupBox { color: #e0e0e0; font-weight: bold; font-size: 10pt; padding-top: 6px; }"
         )
-        iso_layout = QVBoxLayout(iso_group)
+        iso_layout = QVBoxLayout(self._grp_iso)
         iso_layout.setSpacing(4)
 
         self._iso_slider = QSlider(Qt.Orientation.Horizontal)
@@ -219,44 +217,40 @@ class VolumeViewer3D(QWidget):
         iso_layout.addLayout(
             self._compact_slider_row("ISO value", self._iso_slider, self._iso_label)
         )
+        layout.addWidget(self._grp_iso)
 
-        layout.addWidget(iso_group)
-
-        mode_group = QGroupBox("Rendering Mode")
-        mode_group.setStyleSheet(
+        self._grp_mode = QGroupBox(self.tr("Rendering Mode"))
+        self._grp_mode.setStyleSheet(
             "QGroupBox { color: rgb(255, 255, 255); font-weight: bold; }"
         )
-        mode_layout = QVBoxLayout(mode_group)
+        mode_layout = QVBoxLayout(self._grp_mode)
 
-        self._surface_radio = QRadioButton("Surface Rendering")
-        self._raycast_radio = QRadioButton("Ray Cast Rendering")
+        self._surface_radio = QRadioButton(self.tr("Surface Rendering"))
+        self._raycast_radio = QRadioButton(self.tr("Ray Cast Rendering"))
         self._raycast_radio.setChecked(True)
-
         self._setup_radio_style(self._surface_radio)
         self._setup_radio_style(self._raycast_radio)
-
         mode_layout.addWidget(self._surface_radio)
         mode_layout.addWidget(self._raycast_radio)
-        layout.addWidget(mode_group)
+        layout.addWidget(self._grp_mode)
 
-        options_group = QGroupBox("Options")
-        options_group.setStyleSheet(
+        self._grp_options = QGroupBox(self.tr("Options"))
+        self._grp_options.setStyleSheet(
             "QGroupBox { color: rgb(255, 255, 255); font-weight: bold; }"
         )
-        options_layout = QVBoxLayout(options_group)
+        options_layout = QVBoxLayout(self._grp_options)
 
-        self._realtime_check = QCheckBox("Real Time Updates")
+        self._realtime_check = QCheckBox(self.tr("Real Time Updates"))
         self._realtime_check.setChecked(True)
         self._setup_checkbox_style(self._realtime_check)
         options_layout.addWidget(self._realtime_check)
 
-        self._render_button = QPushButton("Render")
+        self._render_button = QPushButton(self.tr("Render"))
         self._render_button.setMinimumHeight(35)
         self._render_button.setEnabled(False)
         self._setup_button_style(self._render_button, "#28a745")
         options_layout.addWidget(self._render_button)
-
-        layout.addWidget(options_group)
+        layout.addWidget(self._grp_options)
 
     # Shared helper
     def _compact_slider_row(
@@ -283,9 +277,9 @@ class VolumeViewer3D(QWidget):
         _gb = "QGroupBox { color: #e0e0e0; font-weight: bold; font-size: 10pt; padding-top: 6px; }"
 
         # Opacity & Visibility
-        viz_group = QGroupBox("Visualization")
-        viz_group.setStyleSheet(_gb)
-        viz_layout = QVBoxLayout(viz_group)
+        self._grp_viz = QGroupBox(self.tr("Visualization"))
+        self._grp_viz.setStyleSheet(_gb)
+        viz_layout = QVBoxLayout(self._grp_viz)
         viz_layout.setSpacing(6)
 
         self._mask_opacity_slider = QSlider(Qt.Orientation.Horizontal)
@@ -311,23 +305,23 @@ class VolumeViewer3D(QWidget):
         )
 
         bottom_row = QHBoxLayout()
-        self._show_volume_check = QCheckBox("Show Volume")
+        self._show_volume_check = QCheckBox(self.tr("Show Volume"))
         self._show_volume_check.setChecked(True)
         self._setup_checkbox_style(self._show_volume_check)
         bottom_row.addWidget(self._show_volume_check)
         bottom_row.addStretch()
-        self._reset_camera_button = QPushButton("⟳ Camera")
+        self._reset_camera_button = QPushButton(self.tr("⟳ Camera"))
         self._reset_camera_button.setFixedHeight(28)
         self._setup_button_style(self._reset_camera_button, "#6c757d")
         bottom_row.addWidget(self._reset_camera_button)
         viz_layout.addLayout(bottom_row)
 
-        layout.addWidget(viz_group)
+        layout.addWidget(self._grp_viz)
 
         # Clipping Plane
-        clip_group = QGroupBox("Clipping Plane")
-        clip_group.setStyleSheet(_gb)
-        clip_layout = QVBoxLayout(clip_group)
+        self._grp_clip = QGroupBox(self.tr("Clipping Plane"))
+        self._grp_clip.setStyleSheet(_gb)
+        clip_layout = QVBoxLayout(self._grp_clip)
         clip_layout.setSpacing(6)
 
         _combo_style = """
@@ -342,20 +336,24 @@ class VolumeViewer3D(QWidget):
             }
         """
         header_row = QHBoxLayout()
-        self._clip_check = QCheckBox("Enable")
+        self._clip_check = QCheckBox(self.tr("Enable"))
         self._clip_check.setChecked(False)
         self._clip_check.setToolTip(
-            "Slice through the 3D volume with a movable cutting plane.\n"
-            "Drag the slider to reveal internal anatomy."
+            self.tr("Slice through the 3D volume with a movable cutting plane.\n"
+                    "Drag the slider to reveal internal anatomy.")
         )
         self._setup_checkbox_style(self._clip_check)
         header_row.addWidget(self._clip_check)
         header_row.addStretch()
-        axis_lbl = QLabel("Axis:")
-        self._setup_label_style(axis_lbl)
-        header_row.addWidget(axis_lbl)
+        self._axis_lbl = QLabel(self.tr("Axis:"))
+        self._setup_label_style(self._axis_lbl)
+        header_row.addWidget(self._axis_lbl)
         self._clip_axis_combo = QComboBox()
-        self._clip_axis_combo.addItems(["Axial (Z)", "Sagittal (X)", "Coronal (Y)"])
+        self._clip_axis_combo.addItems([
+            self.tr("Axial (Z)"),
+            self.tr("Sagittal (X)"),
+            self.tr("Coronal (Y)"),
+        ])
         self._clip_axis_combo.setFixedWidth(110)
         self._clip_axis_combo.setEnabled(False)
         self._clip_axis_combo.setStyleSheet(_combo_style)
@@ -374,7 +372,66 @@ class VolumeViewer3D(QWidget):
             )
         )
 
-        layout.addWidget(clip_group)
+        layout.addWidget(self._grp_clip)
+
+    def retranslate_ui(self) -> None:
+        """Re-apply translatable strings on language change."""
+        for attr, text in (
+            ("_title_label",        "Volume Rendering"),
+            ("_load_button",        "Load Volume Data"),
+            ("_render_button",      "Render"),
+            ("_reset_camera_button","⟳ Camera"),
+        ):
+            w = getattr(self, attr, None)
+            if w: w.setText(self.tr(text))
+        for attr, text in (
+            ("_surface_radio",     "Surface Rendering"),
+            ("_raycast_radio",     "Ray Cast Rendering"),
+            ("_realtime_check",    "Real Time Updates"),
+            ("_show_volume_check", "Show Volume"),
+            ("_clip_check",        "Enable"),
+        ):
+            w = getattr(self, attr, None)
+            if w: w.setText(self.tr(text))
+        for attr, title in (
+            ("_grp_iso",     "ISO Surface Value"),
+            ("_grp_mode",    "Rendering Mode"),
+            ("_grp_options", "Options"),
+            ("_grp_viz",     "Visualization"),
+            ("_grp_clip",    "Clipping Plane"),
+        ):
+            w = getattr(self, attr, None)
+            if w: w.setTitle(self.tr(title))
+        if hasattr(self, "_axis_lbl"):
+            self._axis_lbl.setText(self.tr("Axis:"))
+        # Refresh color scheme combo
+        if hasattr(self, "_color_scheme_combo"):
+            idx = self._color_scheme_combo.currentIndex()
+            self._color_scheme_combo.blockSignals(True)
+            self._color_scheme_combo.clear()
+            self._color_scheme_combo.addItems([
+                self.tr("Standard Medical"), self.tr("Bone/Tissue"),
+                self.tr("Angiography"), self.tr("Rainbow Medical"),
+                self.tr("Grayscale Enhanced"), self.tr("Hot Iron"),
+                self.tr("PET/CT"), self.tr("Prostate Specific"),
+            ])
+            self._color_scheme_combo.setCurrentIndex(idx)
+            self._color_scheme_combo.blockSignals(False)
+        # Refresh clip axis combo
+        if hasattr(self, "_clip_axis_combo"):
+            idx = self._clip_axis_combo.currentIndex()
+            self._clip_axis_combo.blockSignals(True)
+            self._clip_axis_combo.clear()
+            self._clip_axis_combo.addItems([
+                self.tr("Axial (Z)"), self.tr("Sagittal (X)"), self.tr("Coronal (Y)"),
+            ])
+            self._clip_axis_combo.setCurrentIndex(idx)
+            self._clip_axis_combo.blockSignals(False)
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.LanguageChange:
+            self.retranslate_ui()
+        super().changeEvent(event)
 
     def _setup_vtk_components(self):
         if not VTK_AVAILABLE:
@@ -949,7 +1006,8 @@ class VolumeViewer3D(QWidget):
         except Exception as e:
             self._logger.error(f"Error loading volume data: {e}")
             QMessageBox.critical(
-                self, "Error", f"Failed to load volume data:\n{str(e)}"
+                self, self.tr("Error"),
+                self.tr("Failed to load volume data:\n%1").replace("%1", str(e))
             )
 
     def _create_vtk_image_data(self, image: MedicalImage) -> vtk.vtkImageData:
@@ -1099,7 +1157,8 @@ class VolumeViewer3D(QWidget):
         except Exception as e:
             self._logger.error(f"Error rendering volume: {e}")
             QMessageBox.critical(
-                self, "Rendering Error", f"Failed to render volume:\n{str(e)}"
+                self, self.tr("Rendering Error"),
+                self.tr("Failed to render volume:\n%1").replace("%1", str(e))
             )
 
     def _render_iso_surface(self):
