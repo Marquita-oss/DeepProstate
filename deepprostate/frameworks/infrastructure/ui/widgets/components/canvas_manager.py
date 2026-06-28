@@ -17,10 +17,10 @@ from deepprostate.frameworks.infrastructure.ui.widgets.components.medical_image_
 from deepprostate.frameworks.infrastructure.ui.widgets.components.slice_histogram_widget import (
     SliceHistogramWidget,
 )
-from deepprostate.core.domain.services.image_rendering_service import (
+from deepprostate.frameworks.infrastructure.ui.services.image_rendering_service import (
     ImageRenderingService,
 )
-from deepprostate.core.domain.services.segmentation_overlay_service import (
+from deepprostate.frameworks.infrastructure.ui.services.segmentation_overlay_service import (
     SegmentationOverlayService,
 )
 from deepprostate.core.domain.services.multi_view_manager_service import (

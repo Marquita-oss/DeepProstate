@@ -154,6 +154,22 @@ class ConfigurationRepository(ABC):
         pass
 
 
+class PatientDataRepository(ABC):
+    @abstractmethod
+    def get_all_patients_as_hierarchy(self) -> Dict[str, Any]:
+        pass
+
+
+class MedicalFileLoader(ABC):
+    @abstractmethod
+    def can_load_file(self, file_path: "Path") -> bool:
+        pass
+
+    @abstractmethod
+    def load_medical_image(self, file_path: "Path") -> Optional[MedicalImage]:
+        pass
+
+
 class RepositoryError(Exception):
     def __init__(self, message: str, original_error: Optional[Exception] = None):
         super().__init__(message)

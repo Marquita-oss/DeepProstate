@@ -207,7 +207,7 @@ class MeasurementTool(Tool):
         cos_angle = max(-1.0, min(1.0, dot / (mag1 * mag2)))
         return math.degrees(math.acos(cos_angle))
 
-    def draw(self, painter: QPainter):
+    def draw(self, painter: QPainter, canvas=None, final_pixmap=None):
         # Draw measurements for the current slice
         # We need to know the current slice of the canvas being drawn
         # This is tricky because 'draw' is called by the canvas, but 'viewer' might not know which canvas is drawing.

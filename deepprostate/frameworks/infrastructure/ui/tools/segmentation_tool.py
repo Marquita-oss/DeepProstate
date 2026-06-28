@@ -80,23 +80,24 @@ class SegmentationTool(Tool):
             return True
         return False
 
-    def draw(self, painter: QPainter) -> None:
+    def draw(self, painter: QPainter, canvas=None, final_pixmap=None) -> None:
         """Draw a brush-size cursor aligned with the mouse pointer.
 
-        The painter works in pixmap space (0,0 = top-left of pixmap).
-        _last_screen_pos is in widget space.  QLabel centers the pixmap,
-        so we subtract the centering offset to get pixmap coordinates.
+        canvas and final_pixmap must be passed by the calling canvas so that
+        coordinate conversion uses the correct widget dimensions and the
+        already-scaled pixmap (Quad View scales the pixmap after rendering).
         """
         if self._last_screen_pos is None or self._mode == "fill":
             return
 
         cx, cy = self._widget_to_pixmap_coords(
-            self._last_screen_pos.x(), self._last_screen_pos.y()
+            self._last_screen_pos.x(), self._last_screen_pos.y(),
+            canvas=canvas, pixmap=final_pixmap,
         )
         if cx is None:
             return
 
-        radius = self._screen_brush_radius()
+        radius = self._screen_brush_radius(canvas=canvas, pixmap=final_pixmap)
         color = (
             QColor(255, 220, 0, 220)
             if self._mode == "brush"
@@ -111,17 +112,19 @@ class SegmentationTool(Tool):
         painter.setPen(QPen(color, 2))
         painter.drawPoint(cx, cy)
 
-    def _widget_to_pixmap_coords(self, wx: int, wy: int):
+    def _widget_to_pixmap_coords(self, wx: int, wy: int, canvas=None, pixmap=None):
         """Convert widget-space coordinates to pixmap-space coordinates.
 
-        QLabel centers the pixmap, so pixmap_origin = (widget - pixmap) / 2.
-        Returns (None, None) if the canvas or pixmap is not available.
+        Uses the provided canvas and pixmap (the final, already-scaled one) so
+        that the offset calculation is correct in both Single and Quad View.
         """
         try:
-            canvas = self._viewer._canvas_manager.get_active_canvas()
+            if canvas is None:
+                canvas = self._viewer._canvas_manager.get_active_canvas()
             if canvas is None:
                 return None, None
-            pixmap = canvas.pixmap()
+            if pixmap is None:
+                pixmap = canvas.pixmap()
             if pixmap is None or pixmap.isNull():
                 return None, None
             offset_x = (canvas.width() - pixmap.width()) // 2
@@ -130,13 +133,15 @@ class SegmentationTool(Tool):
         except Exception:
             return None, None
 
-    def _screen_brush_radius(self) -> int:
+    def _screen_brush_radius(self, canvas=None, pixmap=None) -> int:
         """Convert brush_size (image pixels) to approximate screen pixels."""
         try:
-            canvas = self._viewer._canvas_manager.get_active_canvas()
+            if canvas is None:
+                canvas = self._viewer._canvas_manager.get_active_canvas()
             if canvas is None:
                 return max(1, self._brush_size // 2)
-            pixmap = canvas.pixmap()
+            if pixmap is None:
+                pixmap = canvas.pixmap()
             img_data = canvas._current_image_data
             if pixmap and not pixmap.isNull() and img_data is not None:
                 img_w = img_data.shape[1]

@@ -27,9 +27,7 @@ from deepprostate.core.domain.entities.segmentation import (
 from deepprostate.use_cases.application.services.ai_segmentation_service import (
     AISegmentationService,
 )
-from deepprostate.frameworks.infrastructure.coordination.medical_format_registry import (
-    MedicalFormatRegistry,
-)
+from deepprostate.core.domain.repositories.repositories import MedicalFileLoader
 from deepprostate.core.domain.services.image_conversion_service import (
     ImageConversionService,
 )
@@ -42,7 +40,7 @@ class AIAnalysisOrchestrator:
     def __init__(
         self,
         segmentation_service: AISegmentationService,
-        format_registry: MedicalFormatRegistry,
+        format_registry: MedicalFileLoader,
         image_conversion_service: ImageConversionService,
         temp_storage_path: Path = None,
         config_service: Optional[ConfigService] = None,
@@ -336,7 +334,7 @@ class AIAnalysisOrchestrator:
             original_images["primary"] = primary_image
 
             t2w_nifti_path = self._image_conversion_service.convert_to_nifti(
-                primary_image, self._temp_storage, f"{analysis_id}_0000"
+                primary_image, self._temp_storage, f"{analysis_id}_0000.nii.gz"
             )
             temp_nifti_files["t2w"] = t2w_nifti_path
 
@@ -357,7 +355,7 @@ class AIAnalysisOrchestrator:
                     seq_nifti_path = self._image_conversion_service.convert_to_nifti(
                         seq_image,
                         self._temp_storage,
-                        f"{analysis_id}_{channel_num}_original",
+                        f"{analysis_id}_{channel_num}_original.nii.gz",
                     )
 
                     # REGISTER to T2W space (CRITICAL for csPCa)

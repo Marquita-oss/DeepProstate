@@ -813,6 +813,9 @@ class MedicalMainWindow(QMainWindow):
             self._ui_components.patient_browser.cached_image_selected.connect(
                 self._on_cached_image_selected_from_browser
             )
+            self._ui_components.patient_browser.file_reload_requested.connect(
+                self._on_file_reload_requested_from_browser
+            )
 
         self._setup_segmentation_synchronization()
 
@@ -1213,6 +1216,9 @@ class MedicalMainWindow(QMainWindow):
                                         "associated_masks": self._extract_mask_info(
                                             image, "associated_masks"
                                         ),
+                                        "source_file_path": image.get_dicom_tag(
+                                            "source_file_path"
+                                        ) or "",
                                     }
                                 },
                             }
@@ -1640,6 +1646,13 @@ class MedicalMainWindow(QMainWindow):
     def _on_patient_context_changed(self, patient_id: str) -> None:
         self._current_patient_id = patient_id
         self.patient_context_changed.emit(patient_id)
+
+    def _on_file_reload_requested_from_browser(self, file_path: str) -> None:
+        try:
+            self._coordinator.start_image_loading_workflow(file_path=file_path)
+        except Exception as e:
+            self._logger.error(f"Error reloading file from browser: {e}")
+            self._show_error_message("Loading Error", f"Failed to reload: {str(e)}")
 
     def _on_image_selected_from_browser(self, series_uid: str) -> None:
         try:

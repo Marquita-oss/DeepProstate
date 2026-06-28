@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import threading
 from typing import Optional, Dict, Any, List
 from pathlib import Path
 from datetime import datetime
@@ -39,7 +40,8 @@ class UIProgressBridge(LoadingProgressCallback):
 
     def on_progress_updated(self, progress: LoadingProgress) -> None:
         try:
-            self._orchestrator._dialog_manager.update_progress(
+            # emit signal — queued to main thread, safe from worker thread
+            self._orchestrator._progress_requested.emit(
                 int(progress.percentage), progress.message
             )
             self._orchestrator._progress_tracker.update_workflow_progress(
@@ -59,10 +61,7 @@ class UIProgressBridge(LoadingProgressCallback):
                         self._workflow_id, success=True
                     )
                     self._orchestrator.image_loaded.emit(result.data)
-                    QTimer.singleShot(
-                        50,
-                        lambda: self._orchestrator._dialog_manager.close_progress_dialog(),
-                    )  # PERFORMANCE FIX: Reduced from 500ms
+                    self._orchestrator._close_dialog_requested.emit()  # thread-safe: queued to main thread
                 else:
                     self._handle_error("Image not valid for medical use")
 
@@ -79,7 +78,7 @@ class UIProgressBridge(LoadingProgressCallback):
         self._logger.error(
             f"Loading error for workflow {self._workflow_id}: {error_message}"
         )
-        self._orchestrator._dialog_manager.close_progress_dialog()
+        self._orchestrator._close_dialog_requested.emit()
         self._orchestrator._progress_tracker.complete_workflow(
             self._workflow_id, success=False, error_message=error_message
         )
@@ -87,9 +86,7 @@ class UIProgressBridge(LoadingProgressCallback):
             "not fully implemented" not in error_message.lower()
             and "series uid loading" not in error_message.lower()
         ):
-            self._orchestrator._dialog_manager.show_error_message(
-                "Loading Error", error_message
-            )
+            self._orchestrator._error_requested.emit("Loading Error", error_message)
 
 
 class WorkflowOrchestrator(QObject):
@@ -100,6 +97,9 @@ class WorkflowOrchestrator(QObject):
     ai_analysis_completed = pyqtSignal(list)
     workflow_progress = pyqtSignal(str, int, str)
     medical_validation_required = pyqtSignal(str, dict)
+    _close_dialog_requested = pyqtSignal()
+    _progress_requested = pyqtSignal(int, str)   # thread-safe progress update
+    _error_requested = pyqtSignal(str, str)       # thread-safe error dialog
 
     def __init__(
         self, services: MedicalServiceContainer, parent_window: Optional[QWidget] = None
@@ -121,6 +121,11 @@ class WorkflowOrchestrator(QObject):
 
         self._active_loads: Dict[str, str] = {}
         self._setup_component_connections()
+        self._close_dialog_requested.connect(
+            lambda: QTimer.singleShot(50, self._dialog_manager.close_progress_dialog)
+        )
+        self._progress_requested.connect(self._dialog_manager.update_progress)
+        self._error_requested.connect(self._dialog_manager.show_error_message)
 
     def cleanup(self) -> None:
         try:
@@ -363,9 +368,11 @@ class WorkflowOrchestrator(QObject):
                 self._logger.error("Directory contains no valid medical image files")
                 return
 
-            QTimer.singleShot(
-                1000, lambda: self._run_async_completion(workflow_id, file_path)
-            )
+            threading.Thread(
+                target=self._run_async_completion,
+                args=(workflow_id, file_path),
+                daemon=True,
+            ).start()
 
         except Exception as e:
             self._logger.error(f"Error in image loading workflow: {e}")
@@ -385,13 +392,13 @@ class WorkflowOrchestrator(QObject):
                 loop.close()
         except Exception as e:
             self._logger.error(f"Error in async completion: {e}")
-            self._dialog_manager.close_progress_dialog()
+            self._close_dialog_requested.emit()
 
     async def _complete_image_loading_original(
         self, workflow_id: str, file_path: str
     ) -> None:
         try:
-            self._dialog_manager.update_progress(40, "Loading medical image...")
+            self._progress_requested.emit(40, "Loading medical image...")
 
             file_path_obj = Path(file_path)
             if file_path_obj.is_file():
@@ -401,8 +408,8 @@ class WorkflowOrchestrator(QObject):
                 images = [single] if single else []
 
             if not images:
-                self._dialog_manager.close_progress_dialog()
-                self._dialog_manager.show_error_message(
+                self._close_dialog_requested.emit()
+                self._error_requested.emit(
                     "Image Load Failed",
                     "Could not load the selected file.\n\n"
                     "Supported formats: DICOM, NIfTI (.nii/.nii.gz), MetaImage (.mha/.mhd), NRRD.\n"
@@ -410,30 +417,30 @@ class WorkflowOrchestrator(QObject):
                 )
                 return
 
-            self._dialog_manager.update_progress(60, "Validating medical integrity...")
+            self._progress_requested.emit(60, "Validating medical integrity...")
 
             valid_images = [
                 img for img in images if self._validate_medical_image_original(img)
             ]
             if not valid_images:
-                self._dialog_manager.close_progress_dialog()
+                self._close_dialog_requested.emit()
                 self._logger.error("No valid images found after loading")
                 return
 
             n = len(valid_images)
-            self._dialog_manager.update_progress(80, "Preparing for display...")
-            self._dialog_manager.update_progress(
+            self._progress_requested.emit(80, "Preparing for display...")
+            self._progress_requested.emit(
                 100, f"Loaded {n} volume{'s' if n > 1 else ''} successfully"
             )
 
             for image in valid_images:
                 self.image_loaded.emit(image)
 
-            QTimer.singleShot(50, lambda: self._dialog_manager.close_progress_dialog())
+            self._close_dialog_requested.emit()
 
         except Exception as e:
             self._logger.error(f"Error completing image loading: {e}")
-            self._dialog_manager.close_progress_dialog()
+            self._close_dialog_requested.emit()
 
     async def _load_all_volumes_from_file(
         self, file_path: str, workflow_id: str

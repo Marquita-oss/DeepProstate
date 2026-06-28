@@ -7,9 +7,7 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QObject, pyqtSignal, QThread, QTimer
 
 from deepprostate.core.domain.entities.medical_image import MedicalImage
-from deepprostate.frameworks.infrastructure.storage.dicom_repository import (
-    DICOMImageRepository,
-)
+from deepprostate.core.domain.repositories.repositories import MedicalImageRepository
 
 
 @dataclass
@@ -30,7 +28,7 @@ class BatchOperationWorker(QThread):
     operation_completed = pyqtSignal(str, dict)
     operation_failed = pyqtSignal(str, str)
 
-    def __init__(self, operation: BatchOperation, repository: DICOMImageRepository):
+    def __init__(self, operation: BatchOperation, repository: MedicalImageRepository):
         super().__init__()
         self.operation = operation
         self.repository = repository
@@ -148,7 +146,7 @@ class BatchOperationService(QObject):
     operation_failed = pyqtSignal(str, str)
     operation_cancelled = pyqtSignal(str)
 
-    def __init__(self, repository: DICOMImageRepository):
+    def __init__(self, repository: MedicalImageRepository):
         super().__init__()
         self._logger = logging.getLogger(__name__)
         self._repository = repository

@@ -1,3 +1,4 @@
+import threading
 import yaml
 import logging
 from pathlib import Path
@@ -6,11 +7,14 @@ from typing import Dict, Any, Optional
 
 class ConfigService:
     _instance = None
+    _singleton_lock = threading.Lock()
 
     def __new__(cls):
         if cls._instance is None:
-            cls._instance = super(ConfigService, cls).__new__(cls)
-            cls._instance._initialized = False
+            with cls._singleton_lock:
+                if cls._instance is None:
+                    cls._instance = super(ConfigService, cls).__new__(cls)
+                    cls._instance._initialized = False
         return cls._instance
 
     def __init__(self):
@@ -20,6 +24,7 @@ class ConfigService:
         self._logger = logging.getLogger(__name__)
         self._config: Dict[str, Any] = {}
         self._config_path: Optional[Path] = None
+        self._lock = threading.RLock()
         self._initialized = True
 
     def load_config(self, config_path: Path) -> bool:
@@ -31,7 +36,10 @@ class ConfigService:
                 return False
 
             with open(config_path, "r") as f:
-                self._config = yaml.safe_load(f)
+                loaded = yaml.safe_load(f)
+
+            with self._lock:
+                self._config = loaded
 
             self._logger.info(f"Configuration loaded from {config_path}")
             return True
@@ -41,19 +49,20 @@ class ConfigService:
 
     def load_from_dict(self, config: Dict[str, Any]) -> None:
         """Load configuration from a dictionary."""
-        self._config = config
+        with self._lock:
+            self._config = config
         self._logger.info("Configuration loaded from dictionary")
 
     def get(self, key: str, default: Any = None) -> Any:
         """Get a configuration value by key (dot notation supported)."""
         keys = key.split(".")
-        value = self._config
-
-        for k in keys:
-            if isinstance(value, dict) and k in value:
-                value = value[k]
-            else:
-                return default
+        with self._lock:
+            value = self._config
+            for k in keys:
+                if isinstance(value, dict) and k in value:
+                    value = value[k]
+                else:
+                    return default
 
         return value
 

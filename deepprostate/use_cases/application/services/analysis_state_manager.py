@@ -170,8 +170,7 @@ class AnalysisStateManager:
                     f"Missing required sequences: {', '.join(missing_sequences)}"
                 ],
             )
-            self._state_machine._current_state = new_state
-            return new_state
+            return self._state_machine.update_state_data(new_state)
 
     def mark_ready_to_run(self) -> AnalysisState:
         current_state = self._state_machine.current_state
@@ -236,8 +235,7 @@ class AnalysisStateManager:
             last_updated=datetime.now(),
         )
 
-        self._state_machine._current_state = new_state
-        return new_state
+        return self._state_machine.update_state_data(new_state)
 
     def complete_analysis(self, result: AIAnalysisResult) -> AnalysisState:
         if result is None:

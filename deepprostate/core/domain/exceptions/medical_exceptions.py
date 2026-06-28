@@ -11,7 +11,7 @@ class MedicalImagingError(Exception):
     ):
         super().__init__(message)
         self.message = message
-        self.error_coof = error_code
+        self.error_code = error_code
         self.details = details or {}
         self.cause = cause
 

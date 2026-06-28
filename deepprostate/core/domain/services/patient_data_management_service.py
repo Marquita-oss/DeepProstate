@@ -8,9 +8,7 @@ from deepprostate.core.domain.entities.medical_image import (
     MedicalImage,
     ImageModalityType,
 )
-from deepprostate.frameworks.infrastructure.storage.dicom_repository import (
-    DICOMImageRepository,
-)
+from deepprostate.core.domain.repositories.repositories import PatientDataRepository
 from deepprostate.core.domain.services.filename_study_grouper import (
     FilenameStudyGrouper,
     FilenameStudyGroup,
@@ -18,7 +16,7 @@ from deepprostate.core.domain.services.filename_study_grouper import (
 
 
 class PatientDataManagementService:
-    def __init__(self, repository: DICOMImageRepository):
+    def __init__(self, repository: PatientDataRepository):
         self._logger = logging.getLogger(__name__)
         self._repository = repository
         self._filename_grouper = FilenameStudyGrouper()
@@ -27,7 +25,7 @@ class PatientDataManagementService:
 
         self._current_patient_data: Dict[str, Any] = {}
 
-    def get_repository(self) -> DICOMImageRepository:
+    def get_repository(self) -> PatientDataRepository:
         return self._repository
 
     async def load_patient_data(

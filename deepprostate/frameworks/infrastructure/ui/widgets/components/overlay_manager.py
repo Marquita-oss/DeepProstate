@@ -9,7 +9,7 @@ import logging
 from typing import Optional, Dict, List
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from deepprostate.core.domain.services.segmentation_overlay_service import (
+from deepprostate.frameworks.infrastructure.ui.services.segmentation_overlay_service import (
     SegmentationOverlayService,
 )
 from deepprostate.frameworks.infrastructure.ui.widgets.components.canvas_manager import (

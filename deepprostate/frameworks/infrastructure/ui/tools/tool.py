@@ -54,6 +54,6 @@ class Tool(ABC):
         """Handle key press event. Return True if handled."""
         return False
 
-    def draw(self, painter: QPainter):
+    def draw(self, painter: QPainter, canvas=None, final_pixmap=None):
         """Draw tool-specific overlays."""
         pass

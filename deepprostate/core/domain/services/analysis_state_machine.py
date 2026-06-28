@@ -336,6 +336,19 @@ class AnalysisStateMachine:
     ) -> List[tuple[AnalysisStatus, AnalysisStatus, str]]:
         return self._transition_history.copy()
 
+    def update_state_data(self, new_state: AnalysisState) -> AnalysisState:
+        """Update state data fields without changing status. Notifies observers."""
+        if new_state.status != self._current_state.status:
+            raise ValueError(
+                f"update_state_data cannot change status: "
+                f"{self._current_state.status.value} → {new_state.status.value}. "
+                f"Use transition_to() instead."
+            )
+        old_state = self._current_state
+        self._current_state = new_state
+        self._notify_observers(old_state, new_state)
+        return new_state
+
     def reset(self) -> None:
         old_state = self._current_state
         self._current_state = AnalysisState(status=AnalysisStatus.MODELS_NOT_LOADED)

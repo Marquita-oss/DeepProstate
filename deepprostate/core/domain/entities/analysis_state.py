@@ -30,6 +30,7 @@ class AnalysisStatus(Enum):
     def can_run_analysis(self) -> bool:
         return self in (
             AnalysisStatus.READY_TO_RUN,
+            AnalysisStatus.COMPLETED,
             AnalysisStatus.FAILED,
             AnalysisStatus.CANCELLED,
         )
@@ -100,8 +101,6 @@ class AnalysisState:
                 errors.append("Analysis is already running")
             elif self.status == AnalysisStatus.MODELS_NOT_LOADED:
                 errors.append("AI models are not loaded")
-            elif self.status == AnalysisStatus.COMPLETED:
-                errors.append("Analysis has already been completed")
             else:
                 errors.append(f"Cannot start analysis from status: {self.status.value}")
 

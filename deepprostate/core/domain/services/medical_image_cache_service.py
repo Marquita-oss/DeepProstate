@@ -4,8 +4,6 @@ import threading
 from typing import Dict, Optional, List, Tuple
 from datetime import datetime, timedelta
 from collections import OrderedDict
-from PyQt6.QtCore import QMutex, QMutexLocker
-
 from deepprostate.core.domain.entities.medical_image import MedicalImage
 
 
@@ -18,7 +16,7 @@ class MedicalImageCacheService:
         self._max_memory_mb = max_memory_mb
         self._max_memory_bytes = max_memory_mb * 1024 * 1024
 
-        self._cache_mutex = QMutex()
+        self._cache_mutex = threading.Lock()
         self._loaded_images: OrderedDict[str, MedicalImage] = OrderedDict()
         self._image_access_times: Dict[str, datetime] = {}
         self._image_memory_usage: Dict[str, int] = {}
@@ -32,7 +30,7 @@ class MedicalImageCacheService:
         )
 
     def get_cached_image(self, series_uid: str) -> Optional[MedicalImage]:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             if series_uid in self._loaded_images:
                 medical_image = self._loaded_images.pop(series_uid)
                 self._loaded_images[series_uid] = medical_image
@@ -50,7 +48,7 @@ class MedicalImageCacheService:
         if not medical_image:
             return False
 
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             try:
                 image_memory = self._estimate_image_memory(medical_image)
 
@@ -73,7 +71,7 @@ class MedicalImageCacheService:
                 return False
 
     def remove_from_cache(self, series_uid: str) -> bool:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             return self._remove_from_cache_internal(series_uid)
 
     def _remove_from_cache_internal(self, series_uid: str) -> bool:
@@ -115,10 +113,10 @@ class MedicalImageCacheService:
     def _estimate_image_memory(self, medical_image: MedicalImage) -> int:
         try:
             if (
-                hasattr(medical_image, "pixel_array")
-                and medical_image.pixel_array is not None
+                hasattr(medical_image, "image_data")
+                and medical_image.image_data is not None
             ):
-                return medical_image.pixel_array.nbytes
+                return medical_image.image_data.nbytes
             else:
                 return 50 * 1024 * 1024
         except Exception:
@@ -147,7 +145,7 @@ class MedicalImageCacheService:
             return False
 
     def cleanup_old_images(self, max_age_minutes: int = 30) -> int:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             cutoff_time = datetime.now() - timedelta(minutes=max_age_minutes)
             to_remove = []
 
@@ -168,7 +166,7 @@ class MedicalImageCacheService:
             return cleaned_count
 
     def force_cleanup(self, target_memory_percent: float = 50.0) -> int:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             target_memory_bytes = int(
                 self._max_memory_bytes * (target_memory_percent / 100.0)
             )
@@ -186,7 +184,7 @@ class MedicalImageCacheService:
             return evicted_count
 
     def clear_cache(self) -> int:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             cleared_count = len(self._loaded_images)
 
             self._loaded_images.clear()
@@ -199,7 +197,7 @@ class MedicalImageCacheService:
             return cleared_count
 
     def get_cache_statistics(self) -> Dict[str, any]:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             total_memory_bytes = sum(self._image_memory_usage.values())
             total_requests = self._cache_hits + self._cache_misses
             hit_rate = (
@@ -223,11 +221,11 @@ class MedicalImageCacheService:
             }
 
     def get_cached_series_list(self) -> List[str]:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             return list(self._loaded_images.keys())
 
     def is_series_cached(self, series_uid: str) -> bool:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             return series_uid in self._loaded_images
 
     def get_cache_status_summary(self) -> str:
@@ -245,7 +243,7 @@ class MedicalImageCacheService:
         max_cached_images: Optional[int] = None,
         max_memory_mb: Optional[int] = None,
     ) -> None:
-        with QMutexLocker(self._cache_mutex):
+        with self._cache_mutex:
             if max_cached_images is not None:
                 self._max_cached_images = max_cached_images
                 self._logger.info(f"Updated max cached images: {max_cached_images}")

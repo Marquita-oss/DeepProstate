@@ -80,8 +80,9 @@ class SliceInterpolationService:
             adjusted_z_spacing = z_spacing / scale_factor
             return (x_spacing, y_spacing, adjusted_z_spacing)
         elif plane == "coronal":
-            adjusted_y_spacing = y_spacing / scale_factor
-            return (x_spacing, adjusted_y_spacing, z_spacing)
+            # rows of the coronal slice are the Z axis, so adjust z_spacing
+            adjusted_z_spacing = z_spacing / scale_factor
+            return (x_spacing, y_spacing, adjusted_z_spacing)
         else:
             adjusted_y_spacing = y_spacing / scale_factor
             return (x_spacing, adjusted_y_spacing, z_spacing)

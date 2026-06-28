@@ -14,10 +14,10 @@ from PyQt6.QtWidgets import QLabel
 from PyQt6.QtCore import Qt, pyqtSignal, QPoint, QPointF, QTimer
 from PyQt6.QtGui import QPainter, QPen, QColor, QPixmap, QMouseEvent, QKeyEvent
 
-from deepprostate.core.domain.services.image_rendering_service import (
+from deepprostate.frameworks.infrastructure.ui.services.image_rendering_service import (
     ImageRenderingService,
 )
-from deepprostate.core.domain.services.segmentation_overlay_service import (
+from deepprostate.frameworks.infrastructure.ui.services.segmentation_overlay_service import (
     SegmentationOverlayService,
 )
 from deepprostate.core.domain.services.multi_view_manager_service import (
@@ -182,13 +182,6 @@ class MedicalImageCanvas(QLabel):
         if self._show_cross_hair and self._cursor_sync_enabled:
             final_pixmap = self._draw_cross_hair(final_pixmap)
 
-        if self._tool:
-            painter = QPainter(final_pixmap)
-            try:
-                self._tool.draw(painter)
-            finally:
-                painter.end()
-
         if self._fit_to_widget:
             widget_size = self.size()
             if not widget_size.isEmpty():
@@ -197,6 +190,14 @@ class MedicalImageCanvas(QLabel):
                     Qt.AspectRatioMode.KeepAspectRatio,
                     Qt.TransformationMode.FastTransformation,
                 )
+
+        # Draw tool cursor AFTER scaling so coordinates match widget space
+        if self._tool:
+            painter = QPainter(final_pixmap)
+            try:
+                self._tool.draw(painter, canvas=self, final_pixmap=final_pixmap)
+            finally:
+                painter.end()
 
         self.setPixmap(final_pixmap)
 
@@ -548,20 +549,8 @@ class MedicalImageCanvas(QLabel):
         key = event.key()
         modifiers = event.modifiers()
 
-        # Navegación of slices with flechas
-        if key == Qt.Key.Key_Up or key == Qt.Key.Key_Right:
-            if self._view_manager.next_slice(self._plane):
-                self.slice_navigation_requested.emit("next")
-                event.accept()
-                return
-        elif key == Qt.Key.Key_Down or key == Qt.Key.Key_Left:
-            if self._view_manager.previous_slice(self._plane):
-                self.slice_navigation_requested.emit("previous")
-                event.accept()
-                return
-
-        # Navegación rápida with Shift + flechas (saltar 5 slices)
-        elif modifiers & Qt.KeyboardModifier.ShiftModifier:
+        # Shift+arrows: jump 5 slices — must be checked before plain arrows
+        if modifiers & Qt.KeyboardModifier.ShiftModifier:
             if key == Qt.Key.Key_Up or key == Qt.Key.Key_Right:
                 for _ in range(5):
                     if not self._view_manager.next_slice(self._plane):
@@ -577,6 +566,17 @@ class MedicalImageCanvas(QLabel):
                 event.accept()
                 return
 
+        # Plain arrows: navigate one slice at a time
+        if key == Qt.Key.Key_Up or key == Qt.Key.Key_Right:
+            if self._view_manager.next_slice(self._plane):
+                self.slice_navigation_requested.emit("next")
+                event.accept()
+                return
+        elif key == Qt.Key.Key_Down or key == Qt.Key.Key_Left:
+            if self._view_manager.previous_slice(self._plane):
+                self.slice_navigation_requested.emit("previous")
+                event.accept()
+                return
         elif key == Qt.Key.Key_Plus or key == Qt.Key.Key_Equal:
             self.slice_navigation_requested.emit("zoom_in")
             event.accept()
@@ -585,13 +585,10 @@ class MedicalImageCanvas(QLabel):
             self.slice_navigation_requested.emit("zoom_out")
             event.accept()
             return
-
         elif key == Qt.Key.Key_0:
             self.slice_navigation_requested.emit("zoom_reset")
             event.accept()
             return
-
-        # Auto-fit with F (Fit)
         elif key == Qt.Key.Key_F:
             self.slice_navigation_requested.emit("auto_fit")
             event.accept()

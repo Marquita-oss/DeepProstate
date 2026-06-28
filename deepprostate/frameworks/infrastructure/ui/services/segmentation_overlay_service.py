@@ -165,8 +165,17 @@ class SegmentationOverlayService:
         return self._current_slice_indices.get(orientation, 0)
 
     def get_slice_range(self, orientation: str) -> tuple[int, int]:
-        default_ranges = {"axial": (0, 18), "sagittal": (0, 83), "coronal": (0, 127)}
-        return default_ranges.get(orientation, (0, 0))
+        if self._view_manager is not None and hasattr(self._view_manager, "get_slice_range"):
+            return self._view_manager.get_slice_range(orientation)
+
+        # Derive from 3D mask data when available
+        axis_map = {"axial": 0, "coronal": 1, "sagittal": 2}
+        axis = axis_map.get(orientation, 0)
+        for mask in self._segmentation_overlays.values():
+            if mask.ndim == 3 and axis < mask.ndim:
+                return (0, mask.shape[axis] - 1)
+
+        return (0, 0)
 
     def has_overlays(self) -> bool:
         return bool(self._segmentation_overlays)
@@ -292,12 +301,14 @@ class SegmentationOverlayService:
                     slice_idx = min(slice_idx, mask_data.shape[2] - 1)
                     slice_idx = max(0, slice_idx)
                     mask_data = mask_data[:, :, slice_idx]
+                    mask_data = mask_data[::-1, :]  # match display flip (superior at top)
 
                 elif orientation == "coronal":
                     slice_idx = self.get_current_slice_index("coronal")
                     slice_idx = min(slice_idx, mask_data.shape[1] - 1)
                     slice_idx = max(0, slice_idx)
                     mask_data = mask_data[:, slice_idx, :]
+                    mask_data = mask_data[::-1, :]  # match display flip (superior at top)
 
                 else:
                     slice_idx = self.get_current_slice_index("axial")
@@ -491,19 +502,38 @@ class SegmentationOverlayService:
         x, y = position
 
         if len(mask_data.shape) == 3:
+            orientation = self._current_orientation
             if slice_index is None:
-                slice_index = self._current_slice_indices.get(
-                    self._current_orientation, 0
-                )
+                slice_index = self._current_slice_indices.get(orientation, 0)
 
-            if slice_index >= mask_data.shape[0]:
-                self.logger.error(
-                    f"Slice index {slice_index} out of bounds for mask shape {mask_data.shape}"
-                )
-                return False
+            nZ, nY, nX = mask_data.shape
 
-            target_slice = mask_data[slice_index]
-            height, width = target_slice.shape
+            if orientation == "coronal":
+                if slice_index >= nY:
+                    self.logger.error(
+                        f"Slice index {slice_index} out of bounds for mask shape {mask_data.shape}"
+                    )
+                    return False
+                target_slice = mask_data[:, slice_index, :]  # view, shape (nZ, nX)
+                height, width = target_slice.shape
+                y = nZ - 1 - y  # unflip: display row 0 = data row nZ-1
+            elif orientation == "sagittal":
+                if slice_index >= nX:
+                    self.logger.error(
+                        f"Slice index {slice_index} out of bounds for mask shape {mask_data.shape}"
+                    )
+                    return False
+                target_slice = mask_data[:, :, slice_index]  # view, shape (nZ, nY)
+                height, width = target_slice.shape
+                y = nZ - 1 - y  # unflip: display row 0 = data row nZ-1
+            else:  # axial
+                if slice_index >= nZ:
+                    self.logger.error(
+                        f"Slice index {slice_index} out of bounds for mask shape {mask_data.shape}"
+                    )
+                    return False
+                target_slice = mask_data[slice_index]  # view, shape (nY, nX)
+                height, width = target_slice.shape
         else:
             target_slice = mask_data
             height, width = mask_data.shape
@@ -522,9 +552,6 @@ class SegmentationOverlayService:
                         elif operation == "remove":
                             target_slice[py, px] = 0
 
-        if len(mask_data.shape) == 3:
-            mask_data[slice_index] = target_slice
-
         return True
 
     def flood_fill_mask(
@@ -542,20 +569,39 @@ class SegmentationOverlayService:
         mask_data = self._segmentation_overlays[overlay_id]
         x, y = position
 
+        orientation = self._current_orientation
         if len(mask_data.shape) == 3:
             if slice_index is None:
-                slice_index = self._current_slice_indices.get(
-                    self._current_orientation, 0
-                )
+                slice_index = self._current_slice_indices.get(orientation, 0)
 
-            if slice_index >= mask_data.shape[0]:
-                self.logger.error(
-                    f"Slice index {slice_index} out of bounds for mask shape {mask_data.shape}"
-                )
-                return False
+            nZ, nY, nX = mask_data.shape
 
-            target_slice = mask_data[slice_index].copy()
-            height, width = target_slice.shape
+            if orientation == "coronal":
+                if slice_index >= nY:
+                    self.logger.error(
+                        f"Slice index {slice_index} out of bounds for mask shape {mask_data.shape}"
+                    )
+                    return False
+                target_slice = mask_data[:, slice_index, :].copy()  # shape (nZ, nX)
+                height, width = target_slice.shape
+                y = nZ - 1 - y  # unflip: display row 0 = data row nZ-1
+            elif orientation == "sagittal":
+                if slice_index >= nX:
+                    self.logger.error(
+                        f"Slice index {slice_index} out of bounds for mask shape {mask_data.shape}"
+                    )
+                    return False
+                target_slice = mask_data[:, :, slice_index].copy()  # shape (nZ, nY)
+                height, width = target_slice.shape
+                y = nZ - 1 - y  # unflip: display row 0 = data row nZ-1
+            else:  # axial
+                if slice_index >= nZ:
+                    self.logger.error(
+                        f"Slice index {slice_index} out of bounds for mask shape {mask_data.shape}"
+                    )
+                    return False
+                target_slice = mask_data[slice_index].copy()  # shape (nY, nX)
+                height, width = target_slice.shape
         else:
             target_slice = mask_data.copy()
             height, width = mask_data.shape
@@ -590,7 +636,12 @@ class SegmentationOverlayService:
             stack.extend([(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)])
 
         if len(mask_data.shape) == 3:
-            mask_data[slice_index] = target_slice
+            if orientation == "coronal":
+                mask_data[:, slice_index, :] = target_slice
+            elif orientation == "sagittal":
+                mask_data[:, :, slice_index] = target_slice
+            else:
+                mask_data[slice_index] = target_slice
         else:
             self._segmentation_overlays[overlay_id] = target_slice
 

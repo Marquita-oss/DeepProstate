@@ -125,17 +125,17 @@ class MultiViewManagerService:
                     else image_data
                 )
             elif plane == "sagittal":
-                slice_data = (
-                    image_data[:, :, slice_index]
-                    if len(image_data.shape) >= 3
-                    else image_data
-                )
+                if len(image_data.shape) >= 3:
+                    # rows = Z axis: flip so superior (Z_max) is at top
+                    slice_data = image_data[::-1, :, slice_index]
+                else:
+                    slice_data = image_data
             elif plane == "coronal":
-                slice_data = (
-                    image_data[:, slice_index, :]
-                    if len(image_data.shape) >= 3
-                    else image_data
-                )
+                if len(image_data.shape) >= 3:
+                    # rows = Z axis: flip so superior (Z_max) is at top
+                    slice_data = image_data[::-1, slice_index, :]
+                else:
+                    slice_data = image_data
             else:
                 self.logger.warning(f"Unknown plane: {plane}")
                 return None

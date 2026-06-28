@@ -4,7 +4,7 @@ from typing import Dict, List, Optional, Any, Set, Tuple
 from dataclasses import dataclass
 
 from deepprostate.core.domain.entities.medical_image import MedicalImage
-from deepprostate.frameworks.infrastructure.constants.medical_sequences import (
+from deepprostate.core.domain.constants.medical_sequences import (
     get_sequence_description,
     SEQUENCE_INDICATORS,
     is_prostate_study_complete,
@@ -16,6 +16,7 @@ from deepprostate.frameworks.infrastructure.constants.medical_sequences import (
 @dataclass
 class SequenceAnalysisResult:
     detected_sequences: Dict[str, List[str]]
+    missing_sequences: List[str]
     is_complete_study: bool
     completeness_percentage: float
     recommended_analysis: List[str]

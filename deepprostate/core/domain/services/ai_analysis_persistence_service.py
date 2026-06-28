@@ -238,6 +238,7 @@ class AIAnalysisPersistenceService:
 
     def _save_prediction_history(self) -> None:
         try:
+            self._storage_path.mkdir(parents=True, exist_ok=True)
             data = {
                 "metadata": {
                     "version": "clean_architecture",

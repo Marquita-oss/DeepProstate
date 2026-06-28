@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QTreeWidget,
     QTreeWidgetItem,
+    QTreeWidgetItemIterator,
     QLabel,
     QPushButton,
     QLineEdit,
@@ -42,7 +43,7 @@ from deepprostate.core.domain.services.patient_search_service import (
     PatientSearchService,
     SearchCriteria,
 )
-from deepprostate.core.domain.services.batch_operation_service import (
+from deepprostate.frameworks.infrastructure.ui.services.batch_operation_service import (
     BatchOperationService,
 )
 from deepprostate.core.domain.services.sequence_analysis_service import (
@@ -103,24 +104,45 @@ class PatientTreeWidget(QTreeWidget):
     def populate_tree(self, patient_data: Dict[str, Any]):
         """Populates the tree with patient data."""
         self._current_data = patient_data
+
+        # Preserve the currently selected series_uid so we can re-select it
+        # after clearing and rebuilding (clear() resets selection, which makes
+        # the user think the click did nothing even though the image loaded).
+        selected_series_uid = None
+        current = self.currentItem()
+        if current:
+            item_data = current.data(0, Qt.ItemDataRole.UserRole)
+            if item_data and item_data.get("type") == "series":
+                selected_series_uid = item_data.get("series_uid")
+
         self.clear()
 
         patients = patient_data.get("patients", {})
-
-        # Debug logging
-        total_patients = len(patients)
-        total_studies = sum(len(p.get("studies", {})) for p in patients.values())
-        total_series = sum(
-            len(s.get("series", {}))
-            for p in patients.values()
-            for s in p.get("studies", {}).values()
-        )
 
         for patient_id, patient_info in patients.items():
             self._add_patient_to_tree(patient_id, patient_info)
 
         # Expand all nodes by default
         self.expandAll()
+
+        # Restore selection if we had one
+        if selected_series_uid:
+            self._reselect_series(selected_series_uid)
+
+    def _reselect_series(self, series_uid: str) -> None:
+        """Re-select the series item with the given UID after a tree rebuild."""
+        iterator = QTreeWidgetItemIterator(self)
+        while iterator.value():
+            item = iterator.value()
+            item_data = item.data(0, Qt.ItemDataRole.UserRole)
+            if (
+                item_data
+                and item_data.get("type") == "series"
+                and item_data.get("series_uid") == series_uid
+            ):
+                self.setCurrentItem(item)
+                return
+            iterator += 1
 
     def _add_patient_to_tree(self, patient_id: str, patient_info: Dict[str, Any]):
         """Adds a patient to the tree."""
@@ -426,6 +448,7 @@ class PatientBrowserPanel(QWidget):
 
     # Signals for main window integration - EXACT same as original
     image_selected = pyqtSignal(str)  # series_uid (for file-based loading)
+    file_reload_requested = pyqtSignal(str)  # file/folder path — reload from disk
     cached_image_selected = pyqtSignal(
         object
     )  # MedicalImage object (for cached reloading without patient browser updates)
@@ -991,16 +1014,32 @@ class PatientBrowserPanel(QWidget):
         """Handle series selection with cache-first logic."""
         self._logger.debug(f"Series selected with cache-first logic: {series_uid}")
 
-        # Check cache first using cache service
         cached_image = self._cache_service.get_cached_image(series_uid)
         if cached_image:
             self._logger.debug(f"Found cached image for series: {series_uid}")
             self.cached_image_selected.emit(cached_image)
         else:
-            self._logger.debug(
-                f"Image not cached, starting async load for series: {series_uid}"
-            )
-            self.image_selected.emit(series_uid)
+            file_path = self._find_source_file_path(series_uid)
+            if file_path:
+                self._logger.debug(
+                    f"Reloading series {series_uid} from stored path: {file_path}"
+                )
+                self.file_reload_requested.emit(file_path)
+            else:
+                self._logger.debug(
+                    f"Image not cached and no stored path, trying series_uid load: {series_uid}"
+                )
+                self.image_selected.emit(series_uid)
+
+    def _find_source_file_path(self, series_uid: str) -> str:
+        """Return the source_file_path stored in current_patient_data for this series_uid."""
+        patients = self.current_patient_data.get("patients", {})
+        for patient_info in patients.values():
+            for study_info in patient_info.get("studies", {}).values():
+                series_data = study_info.get("series", {}).get(series_uid)
+                if series_data:
+                    return series_data.get("source_file_path", "")
+        return ""
 
     def shutdown(self):
         """Shutdown the panel and cleanup resources."""

@@ -38,10 +38,10 @@ from PyQt6.QtGui import (
     QKeyEvent,
 )
 
-from deepprostate.core.domain.services.image_rendering_service import (
+from deepprostate.frameworks.infrastructure.ui.services.image_rendering_service import (
     ImageRenderingService,
 )
-from deepprostate.core.domain.services.segmentation_overlay_service import (
+from deepprostate.frameworks.infrastructure.ui.services.segmentation_overlay_service import (
     SegmentationOverlayService,
 )
 from deepprostate.core.domain.services.multi_view_manager_service import (
@@ -870,8 +870,12 @@ class ImageViewer2D(QWidget):
                 current_value = self._zoom_slider.value()
                 new_value = max(25, current_value - 25)  # Decrement by 25%
                 self._zoom_slider.setValue(new_value)
+            elif direction == "zoom_reset":
+                self._zoom_slider.setValue(100)
+            elif direction == "auto_fit":
+                self._fit_to_view()
             else:
-                # Normal slice navigation
+                # Normal slice navigation (next, previous, jump_next, jump_prev)
                 current_index = self._view_manager.get_slice_index(plane)
                 self._slice_slider.setValue(current_index)
                 self._update_controls_for_active_view()

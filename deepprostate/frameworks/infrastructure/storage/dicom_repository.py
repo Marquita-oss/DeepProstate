@@ -18,6 +18,7 @@ from deepprostate.core.domain.entities.medical_image import (
 )
 from deepprostate.core.domain.repositories.repositories import (
     MedicalImageRepository,
+    PatientDataRepository,
     RepositoryError,
     ImageNotFoundError,
     DuplicateEntityError,
@@ -28,7 +29,7 @@ from deepprostate.frameworks.infrastructure.utils.dicom_metadata_extractor impor
 )
 
 
-class DICOMImageRepository(MedicalImageRepository):
+class DICOMImageRepository(MedicalImageRepository, PatientDataRepository):
     def __init__(self, storage_path: str):
         self._storage_path = Path(storage_path)
         self._images_path = self._storage_path / "images"
@@ -320,8 +321,10 @@ class DICOMImageRepository(MedicalImageRepository):
             if dicom_path.is_file():
                 ds = pydicom.dcmread(str(dicom_path))
             else:
-                first_file = next(dicom_path.glob("*.dcm"))
-                ds = pydicom.dcmread(str(first_file))
+                dcm_files = list(dicom_path.glob("*.dcm")) or list(dicom_path.glob("*"))
+                if not dcm_files:
+                    raise RepositoryError(f"No DICOM files found in directory: {dicom_path}")
+                ds = pydicom.dcmread(str(dcm_files[0]), stop_before_pixels=True)
 
             modality = self._parse_modality(ds.get("Modality", "CT"))
 

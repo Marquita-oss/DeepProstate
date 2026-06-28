@@ -11,12 +11,13 @@ from .nifti_format_handler import NIfTIFormatHandler
 from .metaimage_format_handler import MetaImageFormatHandler
 from .common_image_format_handler import CommonImageFormatHandler
 from deepprostate.core.domain.entities.medical_image import MedicalImage, ImageSpacing
+from deepprostate.core.domain.repositories.repositories import MedicalFileLoader
 from deepprostate.frameworks.infrastructure.data.unified_data_loader import (
     UnifiedDataLoader,
 )
 
 
-class MedicalFormatRegistry:
+class MedicalFormatRegistry(MedicalFileLoader):
     def __init__(self):
         self._logger = logging.getLogger(__name__)
         self._detection_service = FormatDetectionService()
@@ -363,6 +364,8 @@ class MedicalFormatRegistry:
                     getattr(first_ds, "AcquisitionDate", None),
                     getattr(first_ds, "AcquisitionTime", None),
                 )
+                dicom_meta = temp_repo._extract_dicom_metadata(first_ds)
+                dicom_meta["source_file_path"] = str(sorted_files[0].parent)
                 medical_image = MedicalImage(
                     image_data=image_array,
                     spacing=spacing,
@@ -371,7 +374,7 @@ class MedicalFormatRegistry:
                     study_instance_uid=getattr(first_ds, "StudyInstanceUID", ""),
                     series_instance_uid=getattr(first_ds, "SeriesInstanceUID", ""),
                     acquisition_date=acquisition_date,
-                    dicom_metadata=temp_repo._extract_dicom_metadata(first_ds),
+                    dicom_metadata=dicom_meta,
                 )
 
                 return medical_image

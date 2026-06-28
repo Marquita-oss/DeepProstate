@@ -94,6 +94,7 @@ class UnifiedDataLoader:
                 "associated_masks": [str(mask_path) for mask_path in associated_masks],
                 "has_associated_masks": len(associated_masks) > 0,
                 "masks_count": len(associated_masks),
+                "source_file_path": str(image_path),
             }
 
             medical_image = MedicalImage(
@@ -193,6 +194,7 @@ class UnifiedDataLoader:
                 "masks_count": len(associated_masks),
                 "volume_index": i,
                 "total_volumes": n_volumes,
+                "source_file_path": str(image_path),
             }
             try:
                 medical_image = MedicalImage(

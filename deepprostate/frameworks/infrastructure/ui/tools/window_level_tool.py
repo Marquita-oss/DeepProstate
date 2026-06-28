@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt, QPoint, QPointF
 from PyQt6.QtGui import QMouseEvent, QPainter, QCursor
 
 from deepprostate.frameworks.infrastructure.ui.tools.tool import Tool
-from deepprostate.core.domain.services.image_rendering_service import (
+from deepprostate.frameworks.infrastructure.ui.services.image_rendering_service import (
     ImageRenderingService,
 )
 
@@ -86,5 +86,5 @@ class WindowLevelTool(Tool):
             return True
         return False
 
-    def draw(self, painter: QPainter):
+    def draw(self, painter: QPainter, canvas=None, final_pixmap=None):
         pass
