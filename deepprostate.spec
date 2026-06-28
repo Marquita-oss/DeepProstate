@@ -215,8 +215,8 @@ if is_mac:
         bundle_identifier='cl.uv.deepprostate',
         info_plist={
             'CFBundleDisplayName': 'DeepProstate',
-            'CFBundleVersion': '1.4.4',
-            'CFBundleShortVersionString': '1.4.4',
+            'CFBundleVersion': '1.5.0',
+            'CFBundleShortVersionString': '1.5.0',
             'NSHighResolutionCapable': True,
             'NSRequiresAquaSystemAppearance': False,   # support dark mode
             'NSPrincipalClass': 'NSApplication',

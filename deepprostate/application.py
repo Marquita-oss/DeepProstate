@@ -62,7 +62,9 @@ class DeepProstateApplication:
     DeepProstate - Medical imaging application with Clean Architecture.
     """
 
-    def __init__(self):
+    def __init__(self, app_name: str = "DeepProstate", splash_image_path: Optional[str] = None):
+        self._app_name = app_name
+        self._splash_image_path = splash_image_path
         self._qt_application: Optional[QApplication] = None
         self._main_window: Optional[MedicalMainWindow] = None
         self._service_container: Optional[MedicalServiceContainer] = None
@@ -77,8 +79,9 @@ class DeepProstateApplication:
         try:
             self._qt_application = QApplication(sys.argv)
             self._setup_qt_application_properties()
+            splash_path = self._splash_image_path or str(get_logo_path())
             self._splash_manager = SplashScreenManager(
-                app_name="DeepProstate", app_version="", logo_path=str(get_logo_path())
+                app_name=self._app_name, app_version="", logo_path=splash_path
             )
             self._splash_manager.show_splash(self._qt_application)
             self._splash_manager.update_progress("Setting up medical environment...")
@@ -298,10 +301,10 @@ class DeepProstateApplication:
         self._logger.info("Main window shown after splash screen")
 
     def _setup_qt_application_properties(self) -> None:
-        self._qt_application.setApplicationName("DeepProstate")
+        self._qt_application.setApplicationName(self._app_name)
         self._qt_application.setApplicationVersion("")
         self._qt_application.setOrganizationName("Medical Imaging Lab")
-        self._qt_application.setApplicationDisplayName("DeepProstate")
+        self._qt_application.setApplicationDisplayName(self._app_name)
 
         medical_stylesheet = create_medical_radiology_theme()
         self._qt_application.setStyleSheet(medical_stylesheet)

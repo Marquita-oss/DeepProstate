@@ -443,7 +443,8 @@ class MedicalMainWindow(QMainWindow):
             self._logger.info("Image Information panel not found - connection skipped")
 
     def _setup_main_window(self) -> None:
-        self.setWindowTitle("DeepProstate")
+        app_name = QApplication.applicationName() or "DeepProstate"
+        self.setWindowTitle(app_name)
 
         # Remove the OS title bar and replace it with the custom menu bar that
         # embeds minimize / maximize / close buttons on its right side.
@@ -713,7 +714,7 @@ class MedicalMainWindow(QMainWindow):
 
     def retranslateUi(self) -> None:
         """Re-apply all translatable strings.  Called by changeEvent on LanguageChange."""
-        self.setWindowTitle(self.tr("DeepProstate"))
+        self.setWindowTitle(QApplication.applicationName() or "DeepProstate")
 
         self._menu_file.setTitle(self.tr("&File"))
         self._action_open_dicom.setText(self.tr("Open &Medical Image File(s)..."))

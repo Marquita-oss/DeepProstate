@@ -1,16 +1,16 @@
 ; ============================================================
-; PROSIS / DeepProstate — InnoSetup 6.x  (Windows installer)
-; Genera:  dist\PROSIS-<Version>-windows-setup.exe
+; DeepProstate — InnoSetup 6.x  (Windows installer)
+; Genera:  dist\DeepProstate-<Version>-windows-setup.exe
 ;
 ; Requiere que PyInstaller haya corrido primero:
 ;   pyinstaller deepprostate.spec --clean
 ; El directorio fuente es:  dist\DeepProstate\
 ; ============================================================
 
-#define MyAppName      "PROSIS"
-#define MyAppVersion   "1.4.4"
+#define MyAppName      "DeepProstate"
+#define MyAppVersion   "1.5.0"
 #define MyAppPublisher "Medical Imaging Lab"
-#define MyAppURL       "https://github.com/ronald-marca/PROSIS"
+#define MyAppURL       "https://github.com/Marquita-oss/DeepProstate"
 #define MyAppExeName   "DeepProstate.exe"
 #define MySourceDir    "..\dist\DeepProstate"
 #define MyIconFile     "..\build\icons\deepprostate.ico"
@@ -32,9 +32,7 @@ DefaultGroupName={#MyAppName}
 
 ; Salida
 OutputDir=..\dist
-OutputBaseFilename=PROSIS-{#MyAppVersion}-windows-setup
-; SetupIconFile: Pillow-generated ICOs are not always valid for InnoSetup.
-; The app exe itself carries the embedded icon — no need to repeat it here.
+OutputBaseFilename=DeepProstate-{#MyAppVersion}-windows-setup
 
 ; Compresion
 Compression=zip
@@ -55,6 +53,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
 Name: "desktopicon";    Description: "Create a &desktop shortcut";      GroupDescription: "Additional icons:"
@@ -64,25 +63,19 @@ Name: "startmenuicon";  Description: "Create a &Start Menu shortcut";   GroupDes
 ; Copia todo el directorio generado por PyInstaller
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; VCRUNTIME — descargado por el workflow de CI y copiado junto al installer.
-; Si no existe (build local) el paso [Run] lo salta con skipifdoesntexist.
 Source: "..\dist\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall skipifsourcedoesntexist
 
 [Icons]
-; InnoSetup extracts the icon directly from the exe — no IconFilename needed.
 Name: "{group}\{#MyAppName}";           Filename: "{app}\{#MyAppExeName}"; Tasks: startmenuicon
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}";     Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-; Instala VCRUNTIME silenciosamente si fue incluido en el installer.
-; /install /quiet /norestart: no muestra ventana, no reinicia, ya instalado = no-op.
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; \
   StatusMsg: "Installing Visual C++ Runtime..."; \
   Flags: skipifdoesntexist runhidden waituntilterminated
 
-; Ofrece lanzar la aplicacion al terminar la instalacion
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Limpia archivos de datos del usuario al desinstalar (opcional — comentar si no se desea)
 ; Type: filesandordirs; Name: "{userappdata}\DeepProstate"
