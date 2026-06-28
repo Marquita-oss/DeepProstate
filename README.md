@@ -24,7 +24,7 @@
 - 📊 **Quantitative Analysis**: Volume calculations and radiomics metrics
 - 🔄 **Format Support**: DICOM, NIfTI (.nii / .nii.gz), MHA, NRRD
 - 🌐 **Internationalization**: Spanish and English UI
-- 🖥️ **Cross-platform**: Windows, macOS, Linux — available as standalone executable or PyPI package
+- 🖥️ **Cross-platform**: Windows, macOS, Linux — standalone executable or PyPI package
 - 🛡️ **Medical Compliance**: HIPAA-compliant logging and audit trails
 
 ---
@@ -65,29 +65,13 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 
 ## Standalone Executables
 
-Pre-built installers require no Python installation.
+Pre-built installers are available on the [Releases](https://github.com/Marquita-oss/DeepProstate/releases) page — no Python installation required.
 
-| Platform | DeepProstate | MedVisual |
-|----------|-------------|-----------|
-| Windows  | `DeepProstate-1.5.0-windows-setup.exe` | `MedVisual-1.5.0-windows-setup.exe` |
-| macOS    | `DeepProstate.app` | `MedVisual.app` |
-| Linux    | `dist/DeepProstate/DeepProstate` | `dist/MedVisual/MedVisual` |
-
-**MedVisual** is an alternative branded build of the same platform (different splash screen; same features).
-
-### Build from source
-
-```bash
-# DeepProstate
-bash build/build_linux.sh          # Linux
-bash build/build_macos.sh          # macOS
-build\build_windows.bat            # Windows
-
-# MedVisual
-bash build/build_linux_medvisual.sh
-bash build/build_macos_medvisual.sh
-build\build_windows_medvisual.bat
-```
+| Platform | File |
+|----------|------|
+| Windows  | `DeepProstate-1.5.0-windows-setup.exe` |
+| macOS    | `DeepProstate-macos-arm64.dmg` |
+| Linux    | `DeepProstate-linux-x86_64.tar.gz` |
 
 ---
 
@@ -129,14 +113,10 @@ models/
 ```
 deepprostate/
 ├── core/                        # Domain layer (entities, services, repositories)
-│   └── domain/constants/        # Shared constants (medical sequences)
 ├── use_cases/                   # Application layer (orchestrators)
 ├── frameworks/infrastructure/   # Infrastructure layer
 │   ├── coordination/            # Workflow orchestration
 │   ├── ui/                      # PyQt6 UI components
-│   │   ├── services/            # UI-layer services (overlay, rendering)
-│   │   ├── tools/               # Interaction tools (brush, measure, W/L)
-│   │   └── widgets/             # Viewers, patient browser, panels
 │   └── utils/                   # Helpers (resources, logging, i18n)
 └── resources/                   # Icons, images, translations, config
 ```

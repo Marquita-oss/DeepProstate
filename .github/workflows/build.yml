@@ -62,25 +62,18 @@ jobs:
         run: python build/create_icons.py
         continue-on-error: true
 
-      # ── DeepProstate ────────────────────────────────────────────────────────
       - name: Build DeepProstate
         run: pyinstaller deepprostate.spec --clean
 
-      # ── MedVisual ───────────────────────────────────────────────────────────
-      - name: Build MedVisual
-        run: pyinstaller medvisual.spec --clean
-
-      # ── Linux archives ───────────────────────────────────────────────────────
-      - name: Create Linux archives
+      # ── Linux ────────────────────────────────────────────────────────────────
+      - name: Create Linux archive
         if: runner.os == 'Linux'
         run: |
           cp build/linux_install.sh dist/
           tar -czf dist/DeepProstate-${{ matrix.platform }}.tar.gz \
               -C dist DeepProstate linux_install.sh
-          tar -czf dist/MedVisual-${{ matrix.platform }}.tar.gz \
-              -C dist MedVisual linux_install.sh
 
-      # ── Windows installer ────────────────────────────────────────────────────
+      # ── Windows ──────────────────────────────────────────────────────────────
       - name: Install InnoSetup
         if: runner.os == 'Windows'
         shell: powershell
@@ -93,64 +86,48 @@ jobs:
           Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" `
             -OutFile "dist\vc_redist.x64.exe" -UseBasicParsing
 
-      - name: Create Windows installers
+      - name: Create Windows installer
         if: runner.os == 'Windows'
         shell: powershell
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
-
           & $iscc build\windows_installer.iss
-          $dp = Get-ChildItem dist\DeepProstate-*-windows-setup.exe | Select-Object -First 1
-          Move-Item $dp.FullName "dist\DeepProstate-${{ matrix.platform }}-setup.exe"
+          $src = Get-ChildItem dist\DeepProstate-*-windows-setup.exe | Select-Object -First 1
+          Move-Item $src.FullName "dist\DeepProstate-${{ matrix.platform }}-setup.exe"
 
-          & $iscc build\windows_installer_medvisual.iss
-          $mv = Get-ChildItem dist\MedVisual-*-windows-setup.exe | Select-Object -First 1
-          Move-Item $mv.FullName "dist\MedVisual-${{ matrix.platform }}-setup.exe"
-
-      # ── macOS DMG ────────────────────────────────────────────────────────────
-      - name: Create macOS DMGs
+      # ── macOS ────────────────────────────────────────────────────────────────
+      - name: Create macOS DMG
         if: runner.os == 'macOS'
         run: |
-          DP_SRC="dist/DeepProstate.app"
-          if [ ! -d "$DP_SRC" ]; then DP_SRC="dist/DeepProstate"; fi
-          hdiutil create -volname "DeepProstate" -srcfolder "$DP_SRC" -ov -format UDZO \
+          APP="dist/DeepProstate.app"
+          if [ ! -d "$APP" ]; then APP="dist/DeepProstate"; fi
+          hdiutil create -volname "DeepProstate" -srcfolder "$APP" -ov -format UDZO \
             dist/DeepProstate-${{ matrix.platform }}.dmg
 
-          MV_SRC="dist/MedVisual.app"
-          if [ ! -d "$MV_SRC" ]; then MV_SRC="dist/MedVisual"; fi
-          hdiutil create -volname "MedVisual" -srcfolder "$MV_SRC" -ov -format UDZO \
-            dist/MedVisual-${{ matrix.platform }}.dmg
-
       # ── Upload artifacts ─────────────────────────────────────────────────────
-      - name: Upload Linux artifacts
+      - name: Upload artifact (Linux)
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: linux-${{ matrix.platform }}
-          path: |
-            dist/DeepProstate-${{ matrix.platform }}.tar.gz
-            dist/MedVisual-${{ matrix.platform }}.tar.gz
+          name: DeepProstate-${{ matrix.platform }}
+          path: dist/DeepProstate-${{ matrix.platform }}.tar.gz
           retention-days: 30
 
-      - name: Upload Windows artifacts
+      - name: Upload artifact (Windows)
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: windows-${{ matrix.platform }}
-          path: |
-            dist/DeepProstate-${{ matrix.platform }}-setup.exe
-            dist/MedVisual-${{ matrix.platform }}-setup.exe
+          name: DeepProstate-${{ matrix.platform }}
+          path: dist/DeepProstate-${{ matrix.platform }}-setup.exe
           retention-days: 30
 
-      - name: Upload macOS artifacts
+      - name: Upload artifact (macOS)
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: macos-${{ matrix.platform }}
-          path: |
-            dist/DeepProstate-${{ matrix.platform }}.dmg
-            dist/MedVisual-${{ matrix.platform }}.dmg
+          name: DeepProstate-${{ matrix.platform }}
+          path: dist/DeepProstate-${{ matrix.platform }}.dmg
           retention-days: 30
 
   # ── GitHub Release (solo en tags v*.*.*) ─────────────────────────────────
