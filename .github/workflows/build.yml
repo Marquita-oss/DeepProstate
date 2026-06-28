@@ -15,17 +15,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-20.04      # GLIBC 2.31 — compatible con sistemas desde 2020
+          - os: ubuntu-20.04
             platform: linux-x86_64
-            artifact_name: DeepProstate-linux-x86_64
 
           - os: windows-latest
             platform: windows-x64
-            artifact_name: DeepProstate-windows-x64
 
           - os: macos-14
             platform: macos-arm64
-            artifact_name: DeepProstate-macos-arm64
 
     runs-on: ${{ matrix.os }}
 
@@ -65,18 +62,25 @@ jobs:
         run: python build/create_icons.py
         continue-on-error: true
 
-      - name: Build executable
+      # ── DeepProstate ────────────────────────────────────────────────────────
+      - name: Build DeepProstate
         run: pyinstaller deepprostate.spec --clean
 
-      # Linux
-      - name: Create Linux archive
+      # ── MedVisual ───────────────────────────────────────────────────────────
+      - name: Build MedVisual
+        run: pyinstaller medvisual.spec --clean
+
+      # ── Linux archives ───────────────────────────────────────────────────────
+      - name: Create Linux archives
         if: runner.os == 'Linux'
         run: |
           cp build/linux_install.sh dist/
-          tar -czf dist/${{ matrix.artifact_name }}.tar.gz \
+          tar -czf dist/DeepProstate-${{ matrix.platform }}.tar.gz \
               -C dist DeepProstate linux_install.sh
+          tar -czf dist/MedVisual-${{ matrix.platform }}.tar.gz \
+              -C dist MedVisual linux_install.sh
 
-      # Windows
+      # ── Windows installer ────────────────────────────────────────────────────
       - name: Install InnoSetup
         if: runner.os == 'Windows'
         shell: powershell
@@ -89,51 +93,67 @@ jobs:
           Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" `
             -OutFile "dist\vc_redist.x64.exe" -UseBasicParsing
 
-      - name: Create Windows installer
+      - name: Create Windows installers
         if: runner.os == 'Windows'
         shell: powershell
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
-          & $iscc build\windows_installer.iss
-          $src = Get-ChildItem dist\PROSIS-*-windows-setup.exe | Select-Object -First 1
-          Move-Item $src.FullName "dist\${{ matrix.artifact_name }}-setup.exe"
 
-      #  macOS
-      - name: Create macOS DMG
+          & $iscc build\windows_installer.iss
+          $dp = Get-ChildItem dist\DeepProstate-*-windows-setup.exe | Select-Object -First 1
+          Move-Item $dp.FullName "dist\DeepProstate-${{ matrix.platform }}-setup.exe"
+
+          & $iscc build\windows_installer_medvisual.iss
+          $mv = Get-ChildItem dist\MedVisual-*-windows-setup.exe | Select-Object -First 1
+          Move-Item $mv.FullName "dist\MedVisual-${{ matrix.platform }}-setup.exe"
+
+      # ── macOS DMG ────────────────────────────────────────────────────────────
+      - name: Create macOS DMGs
         if: runner.os == 'macOS'
         run: |
-          APP="dist/DeepProstate.app"
-          if [ ! -d "$APP" ]; then APP="dist/DeepProstate"; fi
-          hdiutil create -volname "PROSIS" -srcfolder "$APP" -ov -format UDZO \
-            dist/${{ matrix.artifact_name }}.dmg
+          DP_SRC="dist/DeepProstate.app"
+          if [ ! -d "$DP_SRC" ]; then DP_SRC="dist/DeepProstate"; fi
+          hdiutil create -volname "DeepProstate" -srcfolder "$DP_SRC" -ov -format UDZO \
+            dist/DeepProstate-${{ matrix.platform }}.dmg
 
-      # Upload
-      - name: Upload artifact (Linux)
+          MV_SRC="dist/MedVisual.app"
+          if [ ! -d "$MV_SRC" ]; then MV_SRC="dist/MedVisual"; fi
+          hdiutil create -volname "MedVisual" -srcfolder "$MV_SRC" -ov -format UDZO \
+            dist/MedVisual-${{ matrix.platform }}.dmg
+
+      # ── Upload artifacts ─────────────────────────────────────────────────────
+      - name: Upload Linux artifacts
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: ${{ matrix.artifact_name }}
-          path: dist/${{ matrix.artifact_name }}.tar.gz
+          name: linux-${{ matrix.platform }}
+          path: |
+            dist/DeepProstate-${{ matrix.platform }}.tar.gz
+            dist/MedVisual-${{ matrix.platform }}.tar.gz
           retention-days: 30
 
-      - name: Upload artifact (Windows)
+      - name: Upload Windows artifacts
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: ${{ matrix.artifact_name }}
-          path: dist/${{ matrix.artifact_name }}-setup.exe
+          name: windows-${{ matrix.platform }}
+          path: |
+            dist/DeepProstate-${{ matrix.platform }}-setup.exe
+            dist/MedVisual-${{ matrix.platform }}-setup.exe
           retention-days: 30
 
-      - name: Upload artifact (macOS)
+      - name: Upload macOS artifacts
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4.6.2
         with:
-          name: ${{ matrix.artifact_name }}
-          path: dist/${{ matrix.artifact_name }}.dmg
+          name: macos-${{ matrix.platform }}
+          path: |
+            dist/DeepProstate-${{ matrix.platform }}.dmg
+            dist/MedVisual-${{ matrix.platform }}.dmg
           retention-days: 30
 
-  # Release
+  # ── GitHub Release (solo en tags v*.*.*) ─────────────────────────────────
   release:
     name: GitHub Release
     needs: build
@@ -143,7 +163,7 @@ jobs:
       contents: write
 
     steps:
-      - name: Download artifacts
+      - name: Download all artifacts
         uses: actions/download-artifact@v4.3.0
         with:
           path: release-assets
@@ -152,7 +172,7 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "PROSIS ${{ github.ref_name }}"
+          name: "DeepProstate ${{ github.ref_name }}"
           draft: false
           prerelease: false
           generate_release_notes: true
