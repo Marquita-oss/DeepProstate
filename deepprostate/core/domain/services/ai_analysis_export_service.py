@@ -22,17 +22,24 @@ class AIAnalysisExportService:
 
         self._logger.info("AI Analysis Export Service initialized")
 
-    def export_analysis_masks(self,
-                             analysis_result: AIAnalysisResult,
-                             format: str = "nifti",
-                             export_path: Optional[Path] = None) -> List[Path]:
+    def export_analysis_masks(
+        self,
+        analysis_result: AIAnalysisResult,
+        format: str = "nifti",
+        export_path: Optional[Path] = None,
+    ) -> List[Path]:
         try:
             if format not in self._supported_mask_formats:
-                raise ValueError(f"Unsupported format: {format}. Supported: {self._supported_mask_formats}")
+                raise ValueError(
+                    f"Unsupported format: {format}. Supported: {self._supported_mask_formats}"
+                )
 
             if export_path is None:
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                export_dir = self._export_base_path / f"masks_{analysis_result.analysis_id}_{timestamp}"
+                export_dir = (
+                    self._export_base_path
+                    / f"masks_{analysis_result.analysis_id}_{timestamp}"
+                )
             else:
                 export_dir = export_path
 
@@ -45,7 +52,9 @@ class AIAnalysisExportService:
 
                 if format == "nifti":
                     file_path = export_dir / f"{filename}.nii.gz"
-                    self._export_mask_as_nifti(overlay_data.mask_array, file_path, overlay_data)
+                    self._export_mask_as_nifti(
+                        overlay_data.mask_array, file_path, overlay_data
+                    )
                     exported_files.append(file_path)
 
                 elif format == "numpy":
@@ -55,28 +64,41 @@ class AIAnalysisExportService:
 
                 elif format == "dicom_seg":
                     file_path = export_dir / f"{filename}.dcm"
-                    self._export_mask_as_dicom_seg(overlay_data.mask_array, file_path, overlay_data, analysis_result)
+                    self._export_mask_as_dicom_seg(
+                        overlay_data.mask_array,
+                        file_path,
+                        overlay_data,
+                        analysis_result,
+                    )
                     exported_files.append(file_path)
 
                 elif format == "stl":
                     file_path = export_dir / f"{filename}.stl"
-                    self._export_mask_as_stl(overlay_data.mask_array, file_path, overlay_data)
+                    self._export_mask_as_stl(
+                        overlay_data.mask_array, file_path, overlay_data
+                    )
                     exported_files.append(file_path)
 
-            self._logger.info(f"Exported {len(exported_files)} masks in {format} format to {export_dir}")
+            self._logger.info(
+                f"Exported {len(exported_files)} masks in {format} format to {export_dir}"
+            )
             return exported_files
 
         except Exception as e:
             self._logger.error(f"Failed to export masks: {e}")
             return []
 
-    def export_analysis_report(self,
-                              analysis_result: AIAnalysisResult,
-                              format: str = "html",
-                              export_path: Optional[Path] = None) -> Optional[Path]:
+    def export_analysis_report(
+        self,
+        analysis_result: AIAnalysisResult,
+        format: str = "html",
+        export_path: Optional[Path] = None,
+    ) -> Optional[Path]:
         try:
             if format not in self._supported_report_formats:
-                raise ValueError(f"Unsupported format: {format}. Supported: {self._supported_report_formats}")
+                raise ValueError(
+                    f"Unsupported format: {format}. Supported: {self._supported_report_formats}"
+                )
 
             if export_path is None:
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -86,18 +108,18 @@ class AIAnalysisExportService:
             report_data = self._generate_report_data(analysis_result)
 
             if format == "json":
-                with open(export_path, 'w') as f:
+                with open(export_path, "w") as f:
                     json.dump(report_data, f, indent=2, default=str)
 
             elif format == "html":
                 html_content = self._generate_html_report(report_data)
-                with open(export_path, 'w') as f:
+                with open(export_path, "w") as f:
                     f.write(html_content)
 
             elif format == "pdf":
-                html_path = export_path.with_suffix('.html')
+                html_path = export_path.with_suffix(".html")
                 html_content = self._generate_html_report(report_data)
-                with open(html_path, 'w') as f:
+                with open(html_path, "w") as f:
                     f.write(html_content)
                 export_path = html_path
                 self._logger.warning("PDF generation not implemented, exported as HTML")
@@ -109,9 +131,11 @@ class AIAnalysisExportService:
             self._logger.error(f"Failed to export report: {e}")
             return None
 
-    def export_batch_results(self,
-                           analysis_results: List[AIAnalysisResult],
-                           export_path: Optional[Path] = None) -> Optional[Path]:
+    def export_batch_results(
+        self,
+        analysis_results: List[AIAnalysisResult],
+        export_path: Optional[Path] = None,
+    ) -> Optional[Path]:
         try:
             if export_path is None:
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -127,13 +151,17 @@ class AIAnalysisExportService:
 
                 self.export_analysis_masks(result, "nifti", analysis_dir / "masks")
 
-                self.export_analysis_report(result, "json", analysis_dir / "report.json")
+                self.export_analysis_report(
+                    result, "json", analysis_dir / "report.json"
+                )
 
             batch_summary = self._generate_batch_summary(analysis_results)
-            with open(export_dir / "batch_summary.json", 'w') as f:
+            with open(export_dir / "batch_summary.json", "w") as f:
                 json.dump(batch_summary, f, indent=2, default=str)
 
-            self._logger.info(f"Exported batch of {len(analysis_results)} analyses to {export_dir}")
+            self._logger.info(
+                f"Exported batch of {len(analysis_results)} analyses to {export_dir}"
+            )
             return export_dir
 
         except Exception as e:
@@ -143,10 +171,12 @@ class AIAnalysisExportService:
     def get_export_formats(self) -> Dict[str, List[str]]:
         return {
             "masks": self._supported_mask_formats,
-            "reports": self._supported_report_formats
+            "reports": self._supported_report_formats,
         }
 
-    def _export_mask_as_nifti(self, mask_array: np.ndarray, file_path: Path, overlay_data) -> None:
+    def _export_mask_as_nifti(
+        self, mask_array: np.ndarray, file_path: Path, overlay_data
+    ) -> None:
         try:
             import SimpleITK as sitk
 
@@ -162,8 +192,12 @@ class AIAnalysisExportService:
             sitk_image.SetDirection([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
 
             # Add metadata
-            sitk_image.SetMetaData("Description", f"AI Analysis - {overlay_data.anatomical_region.value}")
-            sitk_image.SetMetaData("ConfidenceScore", f"{overlay_data.confidence_score:.4f}")
+            sitk_image.SetMetaData(
+                "Description", f"AI Analysis - {overlay_data.anatomical_region.value}"
+            )
+            sitk_image.SetMetaData(
+                "ConfidenceScore", f"{overlay_data.confidence_score:.4f}"
+            )
             if overlay_data.volume_mm3:
                 sitk_image.SetMetaData("VolumeMM3", f"{overlay_data.volume_mm3:.2f}")
 
@@ -174,57 +208,81 @@ class AIAnalysisExportService:
 
         except ImportError as e:
             self._logger.warning(f"SimpleITK not available, falling back to .npz: {e}")
-            np.savez(file_path.with_suffix('.npz'),
-                    mask=mask_array,
-                    anatomical_region=overlay_data.anatomical_region.value,
-                    confidence_score=overlay_data.confidence_score)
+            np.savez(
+                file_path.with_suffix(".npz"),
+                mask=mask_array,
+                anatomical_region=overlay_data.anatomical_region.value,
+                confidence_score=overlay_data.confidence_score,
+            )
         except Exception as e:
             self._logger.error(f"Error saving NIfTI file: {e}")
             # Fallback to numpy format
-            np.save(file_path.with_suffix('.npy'), mask_array)
+            np.save(file_path.with_suffix(".npy"), mask_array)
 
-    def _export_mask_as_dicom_seg(self, mask_array: np.ndarray, file_path: Path, overlay_data, analysis_result) -> None:
+    def _export_mask_as_dicom_seg(
+        self, mask_array: np.ndarray, file_path: Path, overlay_data, analysis_result
+    ) -> None:
         self._logger.warning("DICOM-SEG export not yet implemented")
-        np.save(file_path.with_suffix('.npy'), mask_array)
+        np.save(file_path.with_suffix(".npy"), mask_array)
 
-    def _export_mask_as_stl(self, mask_array: np.ndarray, file_path: Path, overlay_data) -> None:
+    def _export_mask_as_stl(
+        self, mask_array: np.ndarray, file_path: Path, overlay_data
+    ) -> None:
         try:
             from skimage import measure
 
-            verts, faces, normals, values = measure.marching_cubes(mask_array.astype(np.uint8), level=0.5)
+            verts, faces, normals, values = measure.marching_cubes(
+                mask_array.astype(np.uint8), level=0.5
+            )
 
-            with open(file_path, 'w') as f:
+            with open(file_path, "w") as f:
                 f.write(f"solid {overlay_data.anatomical_region.value}\n")
                 for i in range(0, len(faces)):
                     face = faces[i]
                     normal = normals[i]
-                    f.write(f"  facet normal {normal[0]:.6f} {normal[1]:.6f} {normal[2]:.6f}\n")
+                    f.write(
+                        f"  facet normal {normal[0]:.6f} {normal[1]:.6f} {normal[2]:.6f}\n"
+                    )
                     f.write("    outer loop\n")
                     for j in range(3):
                         vertex = verts[face[j]]
-                        f.write(f"      vertex {vertex[0]:.6f} {vertex[1]:.6f} {vertex[2]:.6f}\n")
+                        f.write(
+                            f"      vertex {vertex[0]:.6f} {vertex[1]:.6f} {vertex[2]:.6f}\n"
+                        )
                     f.write("    endloop\n")
                     f.write("  endfacet\n")
                 f.write(f"endsolid {overlay_data.anatomical_region.value}\n")
 
         except ImportError:
             self._logger.warning("scikit-image not available for STL export")
-            np.save(file_path.with_suffix('.npy'), mask_array)
+            np.save(file_path.with_suffix(".npy"), mask_array)
 
-    def _generate_report_data(self, analysis_result: AIAnalysisResult) -> Dict[str, Any]:
+    def _generate_report_data(
+        self, analysis_result: AIAnalysisResult
+    ) -> Dict[str, Any]:
         return {
             "analysis_info": {
                 "analysis_id": analysis_result.analysis_id,
                 "analysis_type": analysis_result.analysis_type.value,
-                "created_timestamp": analysis_result.created_timestamp.isoformat() if analysis_result.created_timestamp else None,
-                "processing_time_ms": analysis_result.processing_metadata.get("processing_time_ms", 0)
+                "created_timestamp": (
+                    analysis_result.created_timestamp.isoformat()
+                    if analysis_result.created_timestamp
+                    else None
+                ),
+                "processing_time_ms": analysis_result.processing_metadata.get(
+                    "processing_time_ms", 0
+                ),
             },
             "patient_context": analysis_result.patient_context,
             "segmentations": [
                 {
                     "anatomical_region": seg.anatomical_region.value,
                     "volume_voxels": seg.metrics.volume_voxels if seg.metrics else 0,
-                    "confidence_level": seg.confidence_level.value if seg.confidence_level else "unknown"
+                    "confidence_level": (
+                        seg.confidence_level.value
+                        if seg.confidence_level
+                        else "unknown"
+                    ),
                 }
                 for seg in analysis_result.segmentations
             ],
@@ -233,12 +291,12 @@ class AIAnalysisExportService:
                     "anatomical_region": overlay.anatomical_region.value,
                     "confidence_score": overlay.confidence_score,
                     "volume_mm3": overlay.volume_mm3,
-                    "mask_shape": list(overlay.mask_array.shape)
+                    "mask_shape": list(overlay.mask_array.shape),
                 }
                 for overlay in analysis_result.overlay_data
             ],
             "processing_metadata": analysis_result.processing_metadata,
-            "export_timestamp": datetime.now().isoformat()
+            "export_timestamp": datetime.now().isoformat(),
         }
 
     def _generate_html_report(self, report_data: Dict[str, Any]) -> str:
@@ -278,7 +336,7 @@ class AIAnalysisExportService:
                     <tr><th>Anatomical Region</th><th>Confidence Score</th><th>Volume (mm³)</th></tr>
         """
 
-        for overlay in report_data['overlays']:
+        for overlay in report_data["overlays"]:
             html += f"""
                     <tr>
                         <td>{overlay['anatomical_region']}</td>
@@ -299,24 +357,30 @@ class AIAnalysisExportService:
             </div>
         </body>
         </html>
-        """.format(report_data['analysis_info']['processing_time_ms'] / 1000.0)
+        """.format(
+            report_data["analysis_info"]["processing_time_ms"] / 1000.0
+        )
 
         return html
 
-    def _generate_batch_summary(self, analysis_results: List[AIAnalysisResult]) -> Dict[str, Any]:
+    def _generate_batch_summary(
+        self, analysis_results: List[AIAnalysisResult]
+    ) -> Dict[str, Any]:
         return {
             "batch_info": {
                 "total_analyses": len(analysis_results),
                 "export_timestamp": datetime.now().isoformat(),
-                "analysis_types": list(set(result.analysis_type.value for result in analysis_results))
+                "analysis_types": list(
+                    set(result.analysis_type.value for result in analysis_results)
+                ),
             },
             "analyses": [
                 {
                     "analysis_id": result.analysis_id,
                     "analysis_type": result.analysis_type.value,
                     "patient_id": result.patient_context.get("patient_id", "Unknown"),
-                    "segmentation_count": len(result.segmentations)
+                    "segmentation_count": len(result.segmentations),
                 }
                 for result in analysis_results
-            ]
+            ],
         }

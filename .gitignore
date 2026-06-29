@@ -1,9 +1,5 @@
 # DeepProstate - Git Ignore File
 
-# ============================================
-# PYTHON
-# ============================================
-
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -14,7 +10,12 @@ __pycache__/
 
 # Distribution / packaging
 .Python
-build/
+# build/ is intentionally NOT ignored — it contains scripts, hooks, and pre-built icons.
+# Only ignore CI work directories (temporary PyInstaller scratch space):
+build/work_linux/
+build/work_windows/
+build/work_macos/
+build/__pycache__/
 develop-eggs/
 dist/
 downloads/
@@ -35,7 +36,7 @@ MANIFEST
 
 # PyInstaller
 *.manifest
-*.spec
+# deepprostate.spec is tracked on purpose — do NOT add *.spec here
 
 # Unit test / coverage reports
 htmlcov/
@@ -57,10 +58,6 @@ ENV/
 env/
 medical-env/
 .venv
-
-# ============================================
-# MEDICAL DATA (CRITICAL - DO NOT COMMIT)
-# ============================================
 
 # Patient data directories
 medical_data/
@@ -87,10 +84,6 @@ segmentations/
 predictions/
 results/
 
-# ============================================
-# LOGS AND CACHE
-# ============================================
-
 # Application logs
 logs/
 *.log
@@ -100,10 +93,6 @@ logs/
 # Cache files
 .cache/
 *.cache
-
-# ============================================
-# IDE AND EDITORS
-# ============================================
 
 # PyCharm
 .idea/
@@ -131,10 +120,6 @@ logs/
 /.emacs.desktop.lock
 *.elc
 
-# ============================================
-# OPERATING SYSTEM
-# ============================================
-
 # macOS
 .DS_Store
 .AppleDouble
@@ -151,31 +136,22 @@ $RECYCLE.BIN/
 .directory
 .Trash-*
 
-# ============================================
-# MEDICAL IMAGING SPECIFIC
-# ============================================
-
 # DICOM files (patient data)
 *.dcm
 *.dicom
 
 # NIfTI files (depending on your workflow)
-# Uncomment if you don't want to track these
-# *.nii
-# *.nii.gz
+/*.nii
+/*.nii.gz
 
 # Other medical formats
-# *.mha
-# *.mhd
-# *.nrrd
+*.mha
+*.mhd
+*.nrrd
 
 # Temporary conversion files
 temp_*.nii.gz
 temp_*.mha
-
-# ============================================
-# CONFIGURATION (SENSITIVE)
-# ============================================
 
 # Environment variables
 .env
@@ -193,18 +169,10 @@ config/credentials.json
 *.sqlite
 *.sqlite3
 
-# ============================================
-# DOCUMENTATION
-# ============================================
-
 # Sphinx documentation
 docs/_build/
 docs/_static/
 docs/_templates/
-
-# ============================================
-# MISC
-# ============================================
 
 # Jupyter Notebooks checkpoints
 .ipynb_checkpoints/
@@ -230,10 +198,6 @@ poetry.lock
 # QA Reports (optional - keep if you want to track them)
 # QA_REPORT.md
 
-# ============================================
-# PROJECT SPECIFIC
-# ============================================
-
 # Compiled UI files (if using pyuic)
 ui_*.py
 
@@ -248,3 +212,6 @@ ui_*.py
 # Memory dumps
 *.dump
 *.heap
+
+# Settings local
+.settings

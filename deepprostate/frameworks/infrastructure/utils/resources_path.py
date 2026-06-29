@@ -7,11 +7,26 @@ to ensure compatibility across Windows, Linux, and macOS.
 All paths use pathlib.Path to automatically handle platform-specific separators.
 """
 
+import sys
+import os
 from pathlib import Path
 from typing import Optional
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+def _get_user_data_dir() -> Path:
+    """Return platform-appropriate writable data directory for the application."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", str(Path.home())))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(
+            os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share"))
+        )
+    return base / "DeepProstate"
 
 
 class ResourcePathManager:
@@ -28,16 +43,24 @@ class ResourcePathManager:
             project_root: Root directory of the project. If None, auto-detects.
         """
         if project_root is None:
-            # Auto-detect: this file is in src/frameworks/infrastructure/utils/
-            # Resources are now in src/resources/
-            # So src directory is 4 levels up from this file
+            # This file is in deepprostate/frameworks/infrastructure/utils/
+            # Four levels up is the deepprostate package root (src_root)
             self._src_root = Path(__file__).parent.parent.parent.parent
-            self._project_root = self._src_root.parent
+
+            if getattr(sys, "frozen", False):
+                # PyInstaller frozen bundle: resources are read-only inside sys._MEIPASS
+                # (accessible via __file__), but writable data must go to the user's
+                # platform data directory to avoid writing into the read-only bundle.
+                self._project_root = _get_user_data_dir()
+            else:
+                self._project_root = self._src_root.parent
         else:
             self._project_root = Path(project_root)
-            self._src_root = self._project_root / "src"
+            self._src_root = self._project_root / "deepprostate"
 
-        logger.info(f"Resource path manager initialized with root: {self._project_root}")
+        logger.info(
+            f"Resource path manager initialized with root: {self._project_root}"
+        )
 
     @property
     def project_root(self) -> Path:
@@ -160,12 +183,14 @@ class ResourcePathManager:
             "logo_svg": self.logo_svg.exists(),
             "resources_dir": self.resources_dir.exists(),
             "icons_dir": self.icons_dir.exists(),
-            "images_dir": self.images_dir.exists()
+            "images_dir": self.images_dir.exists(),
         }
 
         for resource_name, exists in resources.items():
             if not exists:
-                logger.warning(f"Resource not found: {resource_name} at {getattr(self, resource_name, 'unknown')}")
+                logger.warning(
+                    f"Resource not found: {resource_name} at {getattr(self, resource_name, 'unknown')}"
+                )
 
         return resources
 

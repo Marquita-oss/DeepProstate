@@ -26,10 +26,6 @@ Pillow>=9.0.0
 # System Utilities
 psutil>=5.9.0
 
-# ============================================
-# AI/ML DEPENDENCIES
-# ============================================
-
 # Deep Learning Framework (CPU version by default)
 torch>=2.0.0
 torchvision>=0.15.0
@@ -37,23 +33,11 @@ torchvision>=0.15.0
 # nnUNet v2
 nnunetv2>=2.2
 
-# ============================================
-# 3D VISUALIZATION
-# ============================================
-
 # VTK for 3D rendering
 vtk>=9.2.0
 
-# ============================================
-# DATA PROCESSING
-# ============================================
-
 # File format support
 h5py>=3.7.0
-
-# ============================================
-# UTILITIES
-# ============================================
 
 # Logging and configuration
 python-dotenv>=0.20.0
@@ -61,10 +45,6 @@ PyYAML>=6.0
 
 # Date/time handling
 python-dateutil>=2.8.0
-
-# ============================================
-# DEVELOPMENT DEPENDENCIES (Optional)
-# ============================================
 
 # Testing
 # pytest>=7.0.0
@@ -80,10 +60,7 @@ python-dateutil>=2.8.0
 # sphinx>=4.5.0
 # sphinx-rtd-theme>=1.0.0
 
-# ============================================
 # NOTES
-# ============================================
-
 # GPU Support (Optional):
 # For CUDA 11.8:
 # pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118

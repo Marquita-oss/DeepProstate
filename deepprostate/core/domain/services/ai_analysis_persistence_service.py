@@ -4,7 +4,10 @@ from typing import List, Dict, Any, Optional
 from pathlib import Path
 from datetime import datetime
 
-from deepprostate.core.domain.entities.ai_analysis import AIAnalysisResult, AIAnalysisType
+from deepprostate.core.domain.entities.ai_analysis import (
+    AIAnalysisResult,
+    AIAnalysisType,
+)
 from deepprostate.core.domain.entities.medical_image import MedicalImage
 
 
@@ -29,10 +32,14 @@ class AIAnalysisPersistenceService:
     def add_prediction_to_history(self, analysis_result: AIAnalysisResult) -> None:
         try:
             # Extract analysis_id from processing_metadata
-            analysis_id = analysis_result.processing_metadata.get("analysis_id", "unknown")
+            analysis_id = analysis_result.processing_metadata.get(
+                "analysis_id", "unknown"
+            )
 
             # Extract patient context from processing_metadata if available
-            patient_context = analysis_result.processing_metadata.get("patient_context", {})
+            patient_context = analysis_result.processing_metadata.get(
+                "patient_context", {}
+            )
 
             history_record = {
                 "timestamp": datetime.now().isoformat(),
@@ -42,11 +49,17 @@ class AIAnalysisPersistenceService:
                 "series_description": patient_context.get("series_description", ""),
                 "segmentation_count": len(analysis_result.segmentations),
                 "overlay_count": len(analysis_result.overlay_data),
-                "processing_time_ms": int(analysis_result.processing_time_seconds * 1000),
+                "processing_time_ms": int(
+                    analysis_result.processing_time_seconds * 1000
+                ),
                 "confidence_scores": self._extract_confidence_scores(analysis_result),
-                "volume_measurements": self._extract_volume_measurements(analysis_result),
-                "model_info": analysis_result.processing_metadata.get("model_predictions", {}),
-                "session_id": analysis_result.processing_metadata.get("session_id", "")
+                "volume_measurements": self._extract_volume_measurements(
+                    analysis_result
+                ),
+                "model_info": analysis_result.processing_metadata.get(
+                    "model_predictions", {}
+                ),
+                "session_id": analysis_result.processing_metadata.get("session_id", ""),
             }
 
             self._prediction_history.append(history_record)
@@ -60,11 +73,11 @@ class AIAnalysisPersistenceService:
         except Exception as e:
             self._logger.error(f"Failed to add prediction to history: {e}")
 
-    def get_prediction_history(self, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+    def get_prediction_history(
+        self, limit: Optional[int] = None
+    ) -> List[Dict[str, Any]]:
         sorted_history = sorted(
-            self._prediction_history,
-            key=lambda x: x["timestamp"],
-            reverse=True
+            self._prediction_history, key=lambda x: x["timestamp"], reverse=True
         )
 
         if limit:
@@ -81,7 +94,7 @@ class AIAnalysisPersistenceService:
                 "total_predictions": 0,
                 "analysis_types": {},
                 "date_range": None,
-                "avg_processing_time_ms": 0
+                "avg_processing_time_ms": 0,
             }
 
         analysis_types = {}
@@ -95,46 +108,55 @@ class AIAnalysisPersistenceService:
                 processing_times.append(record["processing_time_ms"])
 
         timestamps = [record["timestamp"] for record in self._prediction_history]
-        date_range = {
-            "earliest": min(timestamps),
-            "latest": max(timestamps)
-        } if timestamps else None
+        date_range = (
+            {"earliest": min(timestamps), "latest": max(timestamps)}
+            if timestamps
+            else None
+        )
 
         return {
             "total_predictions": len(self._prediction_history),
             "analysis_types": analysis_types,
             "date_range": date_range,
-            "avg_processing_time_ms": sum(processing_times) / len(processing_times) if processing_times else 0
+            "avg_processing_time_ms": (
+                sum(processing_times) / len(processing_times) if processing_times else 0
+            ),
         }
 
-    def filter_history(self,
-                      analysis_type: Optional[AIAnalysisType] = None,
-                      patient_id: Optional[str] = None,
-                      date_from: Optional[datetime] = None,
-                      date_to: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    def filter_history(
+        self,
+        analysis_type: Optional[AIAnalysisType] = None,
+        patient_id: Optional[str] = None,
+        date_from: Optional[datetime] = None,
+        date_to: Optional[datetime] = None,
+    ) -> List[Dict[str, Any]]:
         filtered_history = self._prediction_history.copy()
 
         if analysis_type:
             filtered_history = [
-                record for record in filtered_history
+                record
+                for record in filtered_history
                 if record["analysis_type"] == analysis_type.value
             ]
 
         if patient_id:
             filtered_history = [
-                record for record in filtered_history
+                record
+                for record in filtered_history
                 if patient_id.lower() in record["patient_id"].lower()
             ]
 
         if date_from:
             filtered_history = [
-                record for record in filtered_history
+                record
+                for record in filtered_history
                 if datetime.fromisoformat(record["timestamp"]) >= date_from
             ]
 
         if date_to:
             filtered_history = [
-                record for record in filtered_history
+                record
+                for record in filtered_history
                 if datetime.fromisoformat(record["timestamp"]) <= date_to
             ]
 
@@ -161,21 +183,28 @@ class AIAnalysisPersistenceService:
     def export_history(self, export_path: Path, format: str = "json") -> bool:
         try:
             if format.lower() == "json":
-                with open(export_path, 'w') as f:
-                    json.dump({
-                        "export_metadata": {
-                            "export_date": datetime.now().isoformat(),
-                            "total_records": len(self._prediction_history),
-                            "version": "clean_architecture"
+                with open(export_path, "w") as f:
+                    json.dump(
+                        {
+                            "export_metadata": {
+                                "export_date": datetime.now().isoformat(),
+                                "total_records": len(self._prediction_history),
+                                "version": "clean_architecture",
+                            },
+                            "prediction_history": self._prediction_history,
                         },
-                        "prediction_history": self._prediction_history
-                    }, f, indent=2)
+                        f,
+                        indent=2,
+                    )
 
             elif format.lower() == "csv":
                 import csv
-                with open(export_path, 'w', newline='') as f:
+
+                with open(export_path, "w", newline="") as f:
                     if self._prediction_history:
-                        writer = csv.DictWriter(f, fieldnames=self._prediction_history[0].keys())
+                        writer = csv.DictWriter(
+                            f, fieldnames=self._prediction_history[0].keys()
+                        )
                         writer.writeheader()
                         writer.writerows(self._prediction_history)
 
@@ -189,7 +218,7 @@ class AIAnalysisPersistenceService:
     def _load_prediction_history(self) -> None:
         try:
             if self._history_file.exists():
-                with open(self._history_file, 'r') as f:
+                with open(self._history_file, "r") as f:
                     data = json.load(f)
 
                 if isinstance(data, list):
@@ -197,7 +226,9 @@ class AIAnalysisPersistenceService:
                 elif isinstance(data, dict) and "prediction_history" in data:
                     self._prediction_history = data["prediction_history"]
 
-                self._logger.debug(f"Loaded {len(self._prediction_history)} history records")
+                self._logger.debug(
+                    f"Loaded {len(self._prediction_history)} history records"
+                )
             else:
                 self._logger.debug("No existing history file found")
 
@@ -207,42 +238,48 @@ class AIAnalysisPersistenceService:
 
     def _save_prediction_history(self) -> None:
         try:
+            self._storage_path.mkdir(parents=True, exist_ok=True)
             data = {
                 "metadata": {
                     "version": "clean_architecture",
                     "last_updated": datetime.now().isoformat(),
-                    "total_records": len(self._prediction_history)
+                    "total_records": len(self._prediction_history),
                 },
-                "prediction_history": self._prediction_history
+                "prediction_history": self._prediction_history,
             }
 
-            with open(self._history_file, 'w') as f:
+            with open(self._history_file, "w") as f:
                 json.dump(data, f, indent=2)
 
         except Exception as e:
             self._logger.error(f"Failed to save prediction history: {e}")
 
-    def _extract_confidence_scores(self, analysis_result: AIAnalysisResult) -> Dict[str, float]:
+    def _extract_confidence_scores(
+        self, analysis_result: AIAnalysisResult
+    ) -> Dict[str, float]:
         confidence_scores = {}
 
         for segmentation in analysis_result.segmentations:
-            if hasattr(segmentation, 'confidence_level') and segmentation.confidence_level:
-                confidence_map = {
-                    "high": 0.9,
-                    "medium": 0.7,
-                    "low": 0.5
-                }
-                confidence_scores[segmentation.anatomical_region.value] = confidence_map.get(
-                    segmentation.confidence_level.value.lower(), 0.5
+            if (
+                hasattr(segmentation, "confidence_level")
+                and segmentation.confidence_level
+            ):
+                confidence_map = {"high": 0.9, "medium": 0.7, "low": 0.5}
+                confidence_scores[segmentation.anatomical_region.value] = (
+                    confidence_map.get(segmentation.confidence_level.value.lower(), 0.5)
                 )
 
         return confidence_scores
 
-    def _extract_volume_measurements(self, analysis_result: AIAnalysisResult) -> Dict[str, float]:
+    def _extract_volume_measurements(
+        self, analysis_result: AIAnalysisResult
+    ) -> Dict[str, float]:
         volume_measurements = {}
 
         for overlay in analysis_result.overlay_data:
-            if hasattr(overlay, 'volume_mm3') and overlay.volume_mm3:
-                volume_measurements[overlay.anatomical_region.value] = overlay.volume_mm3
+            if hasattr(overlay, "volume_mm3") and overlay.volume_mm3:
+                volume_measurements[overlay.anatomical_region.value] = (
+                    overlay.volume_mm3
+                )
 
         return volume_measurements

@@ -1,4 +1,3 @@
-
 import logging
 from typing import Dict, Any, Optional
 from enum import Enum
@@ -48,35 +47,33 @@ class ThemeService:
         self._logger = logging.getLogger(__name__)
         self._style_cache: Dict[str, str] = {}
         self._base_theme = MedicalThemeManager.get_radiology_dark_theme()
-        self._component_styles = self._initialize_component_styles()        
+        self._component_styles = self._initialize_component_styles()
         self._logger.info("ThemeService initialized with medical theme")
-    
+
     def get_application_theme(self) -> str:
         return self._base_theme
-    
+
     def get_component_style(
-        self, 
-        component_type: ComponentType, 
+        self,
+        component_type: ComponentType,
         variant: StyleVariant = StyleVariant.DEFAULT,
-        custom_properties: Optional[Dict[str, str]] = None
+        custom_properties: Optional[Dict[str, str]] = None,
     ) -> str:
         cache_key = f"{component_type.value}_{variant.value}"
-        
+
         if cache_key in self._style_cache:
             style = self._style_cache[cache_key]
         else:
             style = self._build_component_style(component_type, variant)
             self._style_cache[cache_key] = style
-        
+
         if custom_properties:
             style = self._apply_custom_properties(style, custom_properties)
-        
+
         return style
-    
+
     def get_medical_button_style(
-        self,
-        button_type: str = "default",
-        size: str = "normal"
+        self, button_type: str = "default", size: str = "normal"
     ) -> str:
         base_style = """
 
@@ -115,11 +112,19 @@ class ThemeService:
         }}
         """
         size_configs = {
-            "compact": {"padding": "4px 8px", "min_height": "16px", "font_size": "11px"},
-            "normal": {"padding": "6px 12px", "min_height": "20px", "font_size": "12px"},
-            "large": {"padding": "8px 16px", "min_height": "24px", "font_size": "13px"}
+            "compact": {
+                "padding": "4px 8px",
+                "min_height": "16px",
+                "font_size": "11px",
+            },
+            "normal": {
+                "padding": "6px 12px",
+                "min_height": "20px",
+                "font_size": "12px",
+            },
+            "large": {"padding": "8px 16px", "min_height": "24px", "font_size": "13px"},
         }
-        
+
         type_configs = {
             "default": {
                 "bg_color": MedicalColorPalette.BACKGROUND_LIGHT,
@@ -134,7 +139,7 @@ class ThemeService:
                 "checked_text": "white",
                 "disabled_bg": MedicalColorPalette.BACKGROUND_MEDIUM,
                 "disabled_text": MedicalColorPalette.TEXT_DISABLED,
-                "disabled_border": MedicalColorPalette.BORDER_SUBTLE
+                "disabled_border": MedicalColorPalette.BORDER_SUBTLE,
             },
             "primary": {
                 "bg_color": MedicalColorPalette.ACCENT_BLUE,
@@ -149,7 +154,7 @@ class ThemeService:
                 "checked_text": "white",
                 "disabled_bg": MedicalColorPalette.BACKGROUND_MEDIUM,
                 "disabled_text": MedicalColorPalette.TEXT_DISABLED,
-                "disabled_border": MedicalColorPalette.BORDER_SUBTLE
+                "disabled_border": MedicalColorPalette.BORDER_SUBTLE,
             },
             "danger": {
                 "bg_color": MedicalColorPalette.ACCENT_RED,
@@ -164,7 +169,7 @@ class ThemeService:
                 "checked_text": "white",
                 "disabled_bg": MedicalColorPalette.BACKGROUND_MEDIUM,
                 "disabled_text": MedicalColorPalette.TEXT_DISABLED,
-                "disabled_border": MedicalColorPalette.BORDER_SUBTLE
+                "disabled_border": MedicalColorPalette.BORDER_SUBTLE,
             },
             "success": {
                 "bg_color": MedicalColorPalette.ACCENT_GREEN,
@@ -179,14 +184,14 @@ class ThemeService:
                 "checked_text": "white",
                 "disabled_bg": MedicalColorPalette.BACKGROUND_MEDIUM,
                 "disabled_text": MedicalColorPalette.TEXT_DISABLED,
-                "disabled_border": MedicalColorPalette.BORDER_SUBTLE
-            }
+                "disabled_border": MedicalColorPalette.BORDER_SUBTLE,
+            },
         }
-        
+
         size_config = size_configs.get(size, size_configs["normal"])
-        type_config = type_configs.get(button_type, type_configs["default"])        
+        type_config = type_configs.get(button_type, type_configs["default"])
         style_params = {**size_config, **type_config}
-        
+
         try:
             return base_style.format(**style_params)
         except KeyError as e:
@@ -203,44 +208,42 @@ class ThemeService:
                     font-weight: 500;
                 }
             """
-    
+
     def get_medical_panel_style(
-        self, 
-        panel_type: str = "default",
-        has_border: bool = True
+        self, panel_type: str = "default", has_border: bool = True
     ) -> str:
         panel_configs = {
             "default": {
                 "bg_color": MedicalColorPalette.BACKGROUND_MEDIUM,
                 "border_color": MedicalColorPalette.BORDER_NORMAL,
-                "border_radius": "6px"
+                "border_radius": "6px",
             },
             "sidebar": {
                 "bg_color": "#f8f9fa",
                 "border_color": MedicalColorPalette.BORDER_SUBTLE,
-                "border_radius": "0px 8px 8px 0px"
+                "border_radius": "0px 8px 8px 0px",
             },
             "dialog": {
                 "bg_color": MedicalColorPalette.BACKGROUND_LIGHT,
                 "border_color": MedicalColorPalette.BORDER_ACTIVE,
-                "border_radius": "8px"
+                "border_radius": "8px",
             },
             "group": {
                 "bg_color": MedicalColorPalette.BACKGROUND_MEDIUM,
                 "border_color": MedicalColorPalette.BORDER_NORMAL,
-                "border_radius": "3px"
-            }
+                "border_radius": "3px",
+            },
         }
-        
+
         config = panel_configs.get(panel_type, panel_configs["default"])
         border_style = f"1px solid {config['border_color']}" if has_border else "none"
-        
+
         return f"""
             background-color: {config['bg_color']};
             border: {border_style};
             border-radius: {config['border_radius']};
         """
-    
+
     def get_medical_input_style(self, input_type: str = "default") -> str:
         return f"""
             QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
@@ -261,7 +264,7 @@ class ThemeService:
                 background-color: {MedicalColorPalette.BACKGROUND_MEDIUM};
             }}
         """
-    
+
     def get_medical_list_style(self) -> str:
         return f"""
             QListWidget, QTreeView, QTableWidget {{
@@ -282,7 +285,7 @@ class ThemeService:
                 color: white;
             }}
         """
-    
+
     def get_collapsible_sidebar_style(self) -> str:
         return """
             CollapsibleSidebar {
@@ -388,16 +391,31 @@ class ThemeService:
                     stop: 0 #357abd, stop: 1 #2868a3);
             }
         """
-    
+
     def get_delete_button_style(self, size: str = "small") -> str:
         size_configs = {
-            "small": {"width": "20px", "height": "20px", "font_size": "12px", "border_radius": "10px"},
-            "medium": {"width": "28px", "height": "28px", "font_size": "14px", "border_radius": "14px"},
-            "large": {"width": "36px", "height": "36px", "font_size": "16px", "border_radius": "18px"}
+            "small": {
+                "width": "20px",
+                "height": "20px",
+                "font_size": "12px",
+                "border_radius": "10px",
+            },
+            "medium": {
+                "width": "28px",
+                "height": "28px",
+                "font_size": "14px",
+                "border_radius": "14px",
+            },
+            "large": {
+                "width": "36px",
+                "height": "36px",
+                "font_size": "16px",
+                "border_radius": "18px",
+            },
         }
-        
+
         config = size_configs.get(size, size_configs["small"])
-        
+
         return f"""
             QPushButton {{
                 background-color: {MedicalColorPalette.ACCENT_RED};
@@ -418,17 +436,17 @@ class ThemeService:
                 background-color: #CC0000;
             }}
         """
-    
+
     def get_progress_bar_style(self, color: str = "blue") -> str:
         color_map = {
             "blue": MedicalColorPalette.ACCENT_BLUE,
             "green": MedicalColorPalette.ACCENT_GREEN,
             "orange": MedicalColorPalette.ACCENT_ORANGE,
-            "red": MedicalColorPalette.ACCENT_RED
+            "red": MedicalColorPalette.ACCENT_RED,
         }
-        
+
         accent_color = color_map.get(color, MedicalColorPalette.ACCENT_BLUE)
-        
+
         return f"""
             QProgressBar {{
                 background-color: {MedicalColorPalette.BACKGROUND_LIGHT};
@@ -444,20 +462,20 @@ class ThemeService:
                 border-radius: 2px;
             }}
         """
-    
+
     def _initialize_component_styles(self) -> Dict[str, Dict[str, str]]:
         return {
             ComponentType.DELETE_BUTTON.value: {
                 StyleVariant.DEFAULT.value: self.get_delete_button_style("small"),
                 StyleVariant.COMPACT.value: self.get_delete_button_style("small"),
-                StyleVariant.LARGE.value: self.get_delete_button_style("large")
+                StyleVariant.LARGE.value: self.get_delete_button_style("large"),
             },
             ComponentType.SIDEBAR.value: {
                 StyleVariant.DEFAULT.value: self.get_collapsible_sidebar_style()
             },
             ComponentType.PANEL.value: {
                 StyleVariant.DEFAULT.value: self.get_medical_panel_style("default"),
-                StyleVariant.MEDICAL.value: self.get_medical_panel_style("group")
+                StyleVariant.MEDICAL.value: self.get_medical_panel_style("group"),
             },
             ComponentType.INPUT_FIELD.value: {
                 StyleVariant.DEFAULT.value: self.get_medical_input_style()
@@ -469,22 +487,24 @@ class ThemeService:
                 StyleVariant.DEFAULT.value: self.get_progress_bar_style("blue"),
                 StyleVariant.SUCCESS.value: self.get_progress_bar_style("green"),
                 StyleVariant.WARNING.value: self.get_progress_bar_style("orange"),
-                StyleVariant.DANGER.value: self.get_progress_bar_style("red")
-            }
+                StyleVariant.DANGER.value: self.get_progress_bar_style("red"),
+            },
         }
-    
+
     def _build_component_style(
-        self, 
-        component_type: ComponentType, 
-        variant: StyleVariant
+        self, component_type: ComponentType, variant: StyleVariant
     ) -> str:
         component_styles = self._component_styles.get(component_type.value, {})
         return component_styles.get(variant.value, "")
-    
-    def _apply_custom_properties(self, base_style: str, properties: Dict[str, str]) -> str:
-        custom_css = "\n".join(f"{prop}: {value};" for prop, value in properties.items())
+
+    def _apply_custom_properties(
+        self, base_style: str, properties: Dict[str, str]
+    ) -> str:
+        custom_css = "\n".join(
+            f"{prop}: {value};" for prop, value in properties.items()
+        )
         return f"{base_style}\n/* Custom Properties */\n{custom_css}"
-    
+
     def create_medical_dialog_style(self) -> str:
         return f"""
             QDialog {{
@@ -498,7 +518,7 @@ class ThemeService:
                 border-top: 1px solid {MedicalColorPalette.BORDER_NORMAL};
             }}
         """
-    
+
     def create_medical_tooltip_style(self) -> str:
         return f"""
             QToolTip {{
@@ -510,5 +530,6 @@ class ThemeService:
                 font-size: 11px;
             }}
         """
+
 
 theme_service = ThemeService()

@@ -18,7 +18,7 @@ Thank you for your interest in contributing to DeepProstate! This document provi
 ```bash
 # Fork the repository on GitHub
 # Then clone your fork
-git clone https://github.com/Marquita-oss/DeepProstate.git
+git clone https://github.com/Marquita-oss/PROSIS.git
 cd deep-prostate
 ```
 
@@ -180,6 +180,7 @@ pytest -v
 Clear description of the bug
 
 **To Reproduce**
+
 1. Load DICOM file with...
 2. Click on AI Analysis...
 3. See error
@@ -191,6 +192,7 @@ What should have happened
 If applicable
 
 **Environment:**
+
 - OS: [e.g., Ubuntu 22.04]
 - Python Version: [e.g., 3.10.5]
 - DeepProstate Version: [e.g., v21.0]
@@ -236,6 +238,7 @@ Any other relevant information
 ### Validation Requirements
 
 For medical algorithms:
+
 - Provide **validation methodology**
 - Include **test datasets** (anonymized)
 - Document **performance metrics** (sensitivity, specificity, etc.)
@@ -244,6 +247,7 @@ For medical algorithms:
 ### Safety Checks
 
 All medical analysis code must:
+
 - **Validate inputs** thoroughly
 - **Handle edge cases** gracefully
 - **Provide confidence scores** when applicable
@@ -265,26 +269,31 @@ All medical analysis code must:
 
 ```markdown
 ## Description
+
 Brief description of changes
 
 ## Type of Change
+
 - [ ] Bug fix (non-breaking change)
 - [ ] New feature (non-breaking change)
 - [ ] Breaking change
 - [ ] Documentation update
 
 ## Medical Impact
+
 - [ ] No impact on clinical functionality
 - [ ] Affects segmentation accuracy
 - [ ] Changes visualization
 - [ ] Modifies quantitative measurements
 
 ## Testing
+
 - [ ] Unit tests added/updated
 - [ ] Integration tests added/updated
 - [ ] Manual testing performed
 
 ## Checklist
+
 - [ ] Code follows project style
 - [ ] Self-review performed
 - [ ] Comments added for complex logic
@@ -332,6 +341,7 @@ class ConcreteRepository(NewEntityRepository):
 ### UI Contributions
 
 For PyQt6 widgets:
+
 - Follow existing widget patterns
 - Separate UI logic from business logic
 - Use signals/slots for communication
@@ -342,9 +352,11 @@ For PyQt6 widgets:
 
 - **GitHub Discussions**: Ask questions and discuss ideas
 - **GitHub Issues**: Report bugs and request features
+
 ## 🎖️ Recognition
 
 Contributors will be:
+
 - Listed in CONTRIBUTORS.md
 - Acknowledged in release notes
 - Credited in academic publications (if significant contribution)

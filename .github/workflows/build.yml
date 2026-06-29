@@ -1,0 +1,164 @@
+name: Build Installers
+
+on:
+  # Solo en tags de release y dispatch manual — no en cada push a development
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux-x86_64
+
+          - os: windows-latest
+            platform: windows-x64
+
+          - os: macos-14
+            platform: macos-arm64
+
+    runs-on: ${{ matrix.os }}
+
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4.2.2
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install PyTorch CPU
+        run: pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install project dependencies
+        run: pip install -r requirements-frozen.txt
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller==6.20.0 pyinstaller-hooks-contrib==2026.4
+
+      - name: Cache PyInstaller bootloader and analysis
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/work_deepprostate
+            ~/.cache/pyinstaller
+          key: pyinstaller-dp-${{ matrix.platform }}-${{ hashFiles('deepprostate.spec', 'requirements-frozen.txt') }}
+          restore-keys: |
+            pyinstaller-dp-${{ matrix.platform }}-
+
+      - name: Install inkscape (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y inkscape
+
+      - name: Install inkscape (macOS)
+        if: runner.os == 'macOS'
+        run: brew install inkscape
+        continue-on-error: true
+
+      - name: Generate icons
+        run: python build/create_icons.py
+        continue-on-error: true
+
+      - name: Build DeepProstate
+        run: pyinstaller deepprostate.spec --clean --workpath build/work_deepprostate
+
+      # ── Linux ────────────────────────────────────────────────────────────────
+      - name: Create Linux archive
+        if: runner.os == 'Linux'
+        run: |
+          cp build/linux_install.sh dist/
+          tar -czf dist/DeepProstate-${{ matrix.platform }}.tar.gz \
+              -C dist DeepProstate linux_install.sh
+
+      # ── Windows ──────────────────────────────────────────────────────────────
+      - name: Install InnoSetup
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: choco install innosetup --no-progress -y
+
+      - name: Download Visual C++ Redistributable
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" `
+            -OutFile "dist\vc_redist.x64.exe" -UseBasicParsing
+
+      - name: Create Windows installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
+          & $iscc build\windows_installer.iss
+          $src = Get-ChildItem dist\DeepProstate-*-windows-setup.exe | Select-Object -First 1
+          Move-Item $src.FullName "dist\DeepProstate-${{ matrix.platform }}-setup.exe"
+
+      # ── macOS ────────────────────────────────────────────────────────────────
+      - name: Create macOS DMG
+        if: runner.os == 'macOS'
+        run: |
+          APP="dist/DeepProstate.app"
+          if [ ! -d "$APP" ]; then APP="dist/DeepProstate"; fi
+          hdiutil create -volname "DeepProstate" -srcfolder "$APP" -ov -format UDZO \
+            dist/DeepProstate-${{ matrix.platform }}.dmg
+
+      # ── Upload artifacts ─────────────────────────────────────────────────────
+      - name: Upload artifact (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: DeepProstate-${{ matrix.platform }}
+          path: dist/DeepProstate-${{ matrix.platform }}.tar.gz
+          retention-days: 30
+
+      - name: Upload artifact (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: DeepProstate-${{ matrix.platform }}
+          path: dist/DeepProstate-${{ matrix.platform }}-setup.exe
+          retention-days: 30
+
+      - name: Upload artifact (macOS)
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: DeepProstate-${{ matrix.platform }}
+          path: dist/DeepProstate-${{ matrix.platform }}.dmg
+          retention-days: 30
+
+  # ── GitHub Release (solo en tags v*.*.*) ─────────────────────────────────
+  release:
+    name: GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4.3.0
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "DeepProstate ${{ github.ref_name }}"
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: release-assets/*

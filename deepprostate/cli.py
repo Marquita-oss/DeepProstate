@@ -1,6 +1,7 @@
 """
 Command-line interface for DeepProstate
 """
+
 import argparse
 import sys
 from pathlib import Path
@@ -12,29 +13,26 @@ def main():
         description="DeepProstate - AI-powered prostate MRI analysis",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
-Examples:
-  deepprostate              # Launch GUI (default)
-  deepprostate --gui        # Launch GUI explicitly
-  deepprostate --version    # Show version information
-        """
+        Examples:
+            deepprostate              # Launch GUI (default)
+            deepprostate --gui        # Launch GUI explicitly
+            deepprostate --version    # Show version information
+        """,
     )
 
     parser.add_argument(
-        "--gui",
-        action="store_true",
-        help="Launch graphical user interface"
+        "--gui", action="store_true", help="Launch graphical user interface"
     )
 
     parser.add_argument(
-        "--version",
-        action="store_true",
-        help="Show version information"
+        "--version", action="store_true", help="Show version information"
     )
 
     args = parser.parse_args()
 
     if args.version:
         from deepprostate import __version__
+
         print(f"DeepProstate version {__version__}")
         return 0
 
@@ -42,6 +40,7 @@ Examples:
         # Launch GUI
         try:
             from deepprostate.application import DeepProstateApplication
+
             app = DeepProstateApplication()
             return app.run()
         except ImportError as e:

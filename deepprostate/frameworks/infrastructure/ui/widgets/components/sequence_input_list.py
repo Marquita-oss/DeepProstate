@@ -1,21 +1,29 @@
 from typing import Dict, List, Optional
 from pathlib import Path
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QLabel, QListWidget, QListWidgetItem, 
-    QPushButton, QHBoxLayout, QFileDialog, QMessageBox
+    QWidget,
+    QVBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QHBoxLayout,
+    QFileDialog,
+    QMessageBox,
 )
 from PyQt6.QtCore import pyqtSignal, Qt
 from PyQt6.QtGui import QColor, QIcon
 
 from deepprostate.core.domain.entities.ai_analysis import AISequenceRequirement
 
+
 class SequenceInputList(QWidget):
     """
     Widget for managing input sequences for AI analysis.
     """
-    
+
     sequence_selected = pyqtSignal(str, Path)  # sequence_type, file_path
-    sequence_cleared = pyqtSignal(str)         # sequence_type
+    sequence_cleared = pyqtSignal(str)  # sequence_type
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -26,10 +34,11 @@ class SequenceInputList(QWidget):
     def _setup_ui(self):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        
+
         self._list_widget = QListWidget()
         self._list_widget.setAlternatingRowColors(True)
-        self._list_widget.setStyleSheet("""
+        self._list_widget.setStyleSheet(
+            """
             QListWidget {
                 background-color: #1e1e1e;
                 border: 1px solid #333;
@@ -39,7 +48,8 @@ class SequenceInputList(QWidget):
                 padding: 8px;
                 border-bottom: 1px solid #2a2a2a;
             }
-        """)
+        """
+        )
         layout.addWidget(self._list_widget)
 
     def update_requirements(self, requirements: List[AISequenceRequirement]):
@@ -49,7 +59,7 @@ class SequenceInputList(QWidget):
 
     def _refresh_list(self):
         self._list_widget.clear()
-        
+
         for req in self._requirements:
             item = QListWidgetItem(self._list_widget)
             widget = self._create_sequence_item_widget(req)
@@ -60,24 +70,26 @@ class SequenceInputList(QWidget):
         widget = QWidget()
         layout = QHBoxLayout(widget)
         layout.setContentsMargins(4, 4, 4, 4)
-        
+
         # Status indicator
-        status_color = "#4CAF50" if req.sequence_name in self._selected_files else "#FF5252"
+        status_color = (
+            "#4CAF50" if req.sequence_name in self._selected_files else "#FF5252"
+        )
         if req.is_required is False and req.sequence_name not in self._selected_files:
             status_color = "#FFC107"  # Yellow for optional missing
-            
+
         status_indicator = QLabel("●")
         status_indicator.setStyleSheet(f"color: {status_color}; font-size: 16px;")
         layout.addWidget(status_indicator)
-        
+
         # Info
         info_layout = QVBoxLayout()
         info_layout.setSpacing(2)
-        
+
         name_label = QLabel(f"{req.sequence_name}")
         name_label.setStyleSheet("font-weight: bold;")
         info_layout.addWidget(name_label)
-        
+
         # Show selected file or "Missing"
         if req.sequence_name in self._selected_files:
             path = self._selected_files[req.sequence_name]
@@ -86,13 +98,15 @@ class SequenceInputList(QWidget):
         else:
             text = "Optional" if req.is_required is False else "Required"
             file_label = QLabel(text)
-            file_label.setStyleSheet("color: #666; font-style: italic; font-size: 11px;")
-            
+            file_label.setStyleSheet(
+                "color: #666; font-style: italic; font-size: 11px;"
+            )
+
         info_layout.addWidget(file_label)
         layout.addLayout(info_layout)
-        
+
         layout.addStretch()
-        
+
         # Actions
         if req.sequence_name in self._selected_files:
             clear_btn = QPushButton("✕")
@@ -105,7 +119,7 @@ class SequenceInputList(QWidget):
             select_btn.setFixedSize(80, 24)
             select_btn.clicked.connect(lambda: self._select_file(req.sequence_name))
             layout.addWidget(select_btn)
-            
+
         return widget
 
     def _select_file(self, sequence_type: str):
@@ -113,9 +127,9 @@ class SequenceInputList(QWidget):
             self,
             f"Select {sequence_type} Image",
             str(Path.home()),
-            "Medical Images (*.nii.gz *.mha *.dcm);;All Files (*)"
+            "Medical Images (*.nii.gz *.mha *.dcm);;All Files (*)",
         )
-        
+
         if file_path:
             path = Path(file_path)
             self._selected_files[sequence_type] = path

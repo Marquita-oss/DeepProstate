@@ -3,16 +3,23 @@ from pathlib import Path
 from datetime import datetime
 
 from ....core.domain.entities.analysis_state import AnalysisState, AnalysisStatus
-from ....core.domain.entities.ai_analysis import AIAnalysisType, AIAnalysisResult, AISequenceRequirement
+from ....core.domain.entities.ai_analysis import (
+    AIAnalysisType,
+    AIAnalysisResult,
+    AISequenceRequirement,
+)
 from ....core.domain.entities.medical_image import MedicalImage
-from ....core.domain.services.analysis_state_machine import AnalysisStateMachine, TransitionError
+from ....core.domain.services.analysis_state_machine import (
+    AnalysisStateMachine,
+    TransitionError,
+)
 
 
 class AnalysisStateManager:
     def __init__(
         self,
         state_machine: Optional[AnalysisStateMachine] = None,
-        validation_service: Optional[any] = None
+        validation_service: Optional[any] = None,
     ):
         self._state_machine = state_machine or AnalysisStateMachine()
         self._validation_service = validation_service
@@ -26,7 +33,9 @@ class AnalysisStateManager:
     def get_current_status(self) -> AnalysisStatus:
         return self._state_machine.current_state.status
 
-    def update_models_status(self, available: bool, error: Optional[str] = None) -> AnalysisState:
+    def update_models_status(
+        self, available: bool, error: Optional[str] = None
+    ) -> AnalysisState:
         current_state = self._state_machine.current_state
 
         if available:
@@ -39,17 +48,19 @@ class AnalysisStateManager:
                 case_explicitly_selected=current_state.case_explicitly_selected,
                 available_sequences=current_state.available_sequences,
                 missing_sequences=current_state.missing_sequences,
-                sequences_validated=current_state.sequences_validated
+                sequences_validated=current_state.sequences_validated,
             )
 
-            return self._state_machine.transition_to(AnalysisStatus.MODELS_LOADED, new_state)
+            return self._state_machine.transition_to(
+                AnalysisStatus.MODELS_LOADED, new_state
+            )
 
         else:
             new_state = AnalysisState(
                 status=AnalysisStatus.FAILED,
                 models_available=False,
                 models_loading_error=error or "Failed to load AI models",
-                error_message=error or "Failed to load AI models"
+                error_message=error or "Failed to load AI models",
             )
 
             return self._state_machine.transition_to(AnalysisStatus.FAILED, new_state)
@@ -71,12 +82,16 @@ class AnalysisStateManager:
             case_explicitly_selected=False,
             available_sequences={},
             missing_sequences=[],
-            sequences_validated=False
+            sequences_validated=False,
         )
 
-        return self._state_machine.transition_to(AnalysisStatus.ANALYSIS_TYPE_SELECTED, new_state)
+        return self._state_machine.transition_to(
+            AnalysisStatus.ANALYSIS_TYPE_SELECTED, new_state
+        )
 
-    def select_case(self, medical_image: MedicalImage, explicit: bool = True) -> AnalysisState:
+    def select_case(
+        self, medical_image: MedicalImage, explicit: bool = True
+    ) -> AnalysisState:
         if medical_image is None:
             raise ValueError("Medical image cannot be None")
 
@@ -93,15 +108,17 @@ class AnalysisStateManager:
             case_explicitly_selected=explicit,
             available_sequences={},
             missing_sequences=[],
-            sequences_validated=False
+            sequences_validated=False,
         )
 
-        return self._state_machine.transition_to(AnalysisStatus.CASE_SELECTED, new_state)
+        return self._state_machine.transition_to(
+            AnalysisStatus.CASE_SELECTED, new_state
+        )
 
     def validate_sequences(
         self,
         available_sequences: Dict[str, Path],
-        analysis_type: Optional[AIAnalysisType] = None
+        analysis_type: Optional[AIAnalysisType] = None,
     ) -> AnalysisState:
         current_state = self._state_machine.current_state
 
@@ -110,9 +127,13 @@ class AnalysisStateManager:
 
         target_analysis_type = analysis_type or current_state.selected_analysis_type
         if target_analysis_type is None:
-            raise TransitionError("Cannot validate sequences: no analysis type selected")
+            raise TransitionError(
+                "Cannot validate sequences: no analysis type selected"
+            )
 
-        requirements = AISequenceRequirement.get_requirements_for_analysis(target_analysis_type)
+        requirements = AISequenceRequirement.get_requirements_for_analysis(
+            target_analysis_type
+        )
         missing_sequences = []
         for req in requirements:
             if req.is_required and req.sequence_name not in available_sequences:
@@ -128,10 +149,12 @@ class AnalysisStateManager:
                 case_explicitly_selected=current_state.case_explicitly_selected,
                 available_sequences=available_sequences,
                 missing_sequences=[],
-                sequences_validated=True
+                sequences_validated=True,
             )
 
-            return self._state_machine.transition_to(AnalysisStatus.SEQUENCES_READY, new_state)
+            return self._state_machine.transition_to(
+                AnalysisStatus.SEQUENCES_READY, new_state
+            )
 
         else:
             new_state = AnalysisState(
@@ -143,10 +166,11 @@ class AnalysisStateManager:
                 available_sequences=available_sequences,
                 missing_sequences=missing_sequences,
                 sequences_validated=True,
-                validation_errors=[f"Missing required sequences: {', '.join(missing_sequences)}"]
+                validation_errors=[
+                    f"Missing required sequences: {', '.join(missing_sequences)}"
+                ],
             )
-            self._state_machine._current_state = new_state
-            return new_state
+            return self._state_machine.update_state_data(new_state)
 
     def mark_ready_to_run(self) -> AnalysisState:
         current_state = self._state_machine.current_state
@@ -165,7 +189,7 @@ class AnalysisStateManager:
             available_sequences=current_state.available_sequences,
             missing_sequences=current_state.missing_sequences,
             sequences_validated=current_state.sequences_validated,
-            worker_thread_active=False
+            worker_thread_active=False,
         )
 
         return self._state_machine.transition_to(AnalysisStatus.READY_TO_RUN, new_state)
@@ -189,27 +213,29 @@ class AnalysisStateManager:
             sequences_validated=current_state.sequences_validated,
             worker_thread_active=True,
             progress_percentage=0.0,
-            current_operation="Starting analysis..."
+            current_operation="Starting analysis...",
         )
 
         return self._state_machine.transition_to(AnalysisStatus.RUNNING, new_state)
 
-    def update_progress(self, percentage: float, operation: Optional[str] = None) -> AnalysisState:
+    def update_progress(
+        self, percentage: float, operation: Optional[str] = None
+    ) -> AnalysisState:
         current_state = self._state_machine.current_state
 
         if not current_state.is_running():
             raise TransitionError("Cannot update progress: analysis not running")
 
         from dataclasses import replace
+
         new_state = replace(
             current_state,
             progress_percentage=max(0.0, min(100.0, percentage)),
             current_operation=operation or current_state.current_operation,
-            last_updated=datetime.now()
+            last_updated=datetime.now(),
         )
 
-        self._state_machine._current_state = new_state
-        return new_state
+        return self._state_machine.update_state_data(new_state)
 
     def complete_analysis(self, result: AIAnalysisResult) -> AnalysisState:
         if result is None:
@@ -232,7 +258,7 @@ class AnalysisStateManager:
             worker_thread_active=False,
             progress_percentage=100.0,
             current_operation="Completed",
-            current_result=result
+            current_result=result,
         )
 
         return self._state_machine.transition_to(AnalysisStatus.COMPLETED, new_state)
@@ -253,7 +279,7 @@ class AnalysisStateManager:
             missing_sequences=current_state.missing_sequences,
             sequences_validated=current_state.sequences_validated,
             worker_thread_active=False,
-            error_message=error
+            error_message=error,
         )
 
         return self._state_machine.transition_to(AnalysisStatus.FAILED, new_state)
@@ -273,7 +299,7 @@ class AnalysisStateManager:
             available_sequences=current_state.available_sequences,
             missing_sequences=current_state.missing_sequences,
             sequences_validated=current_state.sequences_validated,
-            worker_thread_active=False
+            worker_thread_active=False,
         )
 
         return self._state_machine.transition_to(AnalysisStatus.CANCELLED, new_state)
@@ -307,7 +333,11 @@ class AnalysisStateManager:
             "status": state.status.value,
             "status_message": self.get_status_message(),
             "models_available": state.models_available,
-            "analysis_type": state.selected_analysis_type.value if state.selected_analysis_type else None,
+            "analysis_type": (
+                state.selected_analysis_type.value
+                if state.selected_analysis_type
+                else None
+            ),
             "case_selected": state.current_medical_image is not None,
             "case_explicitly_selected": state.case_explicitly_selected,
             "available_sequences": list(state.available_sequences.keys()),
@@ -322,8 +352,10 @@ class AnalysisStateManager:
             "worker_active": state.worker_thread_active,
             "error": state.error_message,
             "validation_errors": state.get_validation_errors(),
-            "allowed_transitions": [s.value for s in self._state_machine.get_allowed_transitions()],
-            "state_summary": state.get_status_summary()
+            "allowed_transitions": [
+                s.value for s in self._state_machine.get_allowed_transitions()
+            ],
+            "state_summary": state.get_status_summary(),
         }
 
     def add_state_observer(self, observer: callable) -> None:
@@ -334,12 +366,15 @@ class AnalysisStateManager:
         if observer in self._state_observers:
             self._state_observers.remove(observer)
 
-    def _on_state_changed(self, old_state: AnalysisState, new_state: AnalysisState) -> None:
+    def _on_state_changed(
+        self, old_state: AnalysisState, new_state: AnalysisState
+    ) -> None:
         for observer in self._state_observers:
             try:
                 observer(old_state, new_state)
             except Exception as e:
                 import logging
+
                 logger = logging.getLogger(__name__)
                 logger.error(f"Error in state manager observer: {e}", exc_info=True)
 

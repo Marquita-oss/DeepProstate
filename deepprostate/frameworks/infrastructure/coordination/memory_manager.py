@@ -5,6 +5,7 @@ from abc import ABC, abstractmethod
 
 try:
     import psutil
+
     PSUTIL_AVAILABLE = True
 except ImportError:
     PSUTIL_AVAILABLE = False
@@ -61,9 +62,11 @@ class MemoryManager(MemoryManagerInterface):
             self._logger.debug(f"Error getting memory info: {e}")
             return MemoryInfo(0.0, 1024.0, 1024.0)  # Safe defaults
 
-    def check_availability(self, estimated_size_mb: float, buffer_percentage: float = 20.0) -> bool:
+    def check_availability(
+        self, estimated_size_mb: float, buffer_percentage: float = 20.0
+    ) -> bool:
         if not self._available:
-            return True 
+            return True
         try:
             memory_info = self.get_memory_info()
             needed_with_buffer = estimated_size_mb * (1 + buffer_percentage / 100)
@@ -87,7 +90,7 @@ class MemoryManager(MemoryManagerInterface):
 
         except Exception as e:
             self._logger.debug(f"Memory check failed: {e}")
-            return True 
+            return True
 
     def force_cleanup(self) -> float:
         try:

@@ -11,26 +11,24 @@ from .loading_interfaces import (
     SeriesLoadRequest,
     FileLoadRequest,
     LoadingResult,
-    LoadingStatus
+    LoadingStatus,
 )
 
 
 class AsyncMedicalImageLoader(AsyncLoaderInterface):
     def __init__(
-        self,
-        image_loader: MedicalImageLoaderInterface,
-        max_concurrent_loads: int = 2
+        self, image_loader: MedicalImageLoaderInterface, max_concurrent_loads: int = 2
     ):
         self._image_loader = image_loader
-        self._executor = ThreadPoolExecutor(max_workers=max_concurrent_loads, thread_name_prefix="DicomLoader")
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_concurrent_loads, thread_name_prefix="DicomLoader"
+        )
         self._active_operations: Dict[str, Future] = {}
         self._operation_lock = threading.Lock()
         self._logger = logging.getLogger(__name__)
 
     def start_async_load(
-        self,
-        loader_request,
-        progress_callback: LoadingProgressCallback
+        self, loader_request, progress_callback: LoadingProgressCallback
     ) -> str:
         operation_id = str(uuid.uuid4())
 
@@ -39,16 +37,24 @@ class AsyncMedicalImageLoader(AsyncLoaderInterface):
                 load_func = lambda: self._image_loader.load_by_series_uid(
                     loader_request.series_uid, progress_callback
                 )
-                self._logger.info(f"Starting async series load: {loader_request.series_uid[:8]}...")
+                self._logger.info(
+                    f"Starting async series load: {loader_request.series_uid[:8]}..."
+                )
             elif isinstance(loader_request, FileLoadRequest):
                 load_func = lambda: self._image_loader.load_from_path(
                     loader_request.file_path, progress_callback
                 )
-                self._logger.info(f"Starting async file load: {loader_request.file_path}")
+                self._logger.info(
+                    f"Starting async file load: {loader_request.file_path}"
+                )
             else:
-                raise ValueError(f"Unsupported loader request type: {type(loader_request)}")
+                raise ValueError(
+                    f"Unsupported loader request type: {type(loader_request)}"
+                )
 
-            future = self._executor.submit(self._execute_with_error_handling, load_func, progress_callback)
+            future = self._executor.submit(
+                self._execute_with_error_handling, load_func, progress_callback
+            )
 
             with self._operation_lock:
                 self._active_operations[operation_id] = future
@@ -74,10 +80,14 @@ class AsyncMedicalImageLoader(AsyncLoaderInterface):
                 if cancelled:
                     self._logger.info(f"Cancelled loading operation: {operation_id}")
                 else:
-                    self._logger.info(f"Could not cancel operation (already running): {operation_id}")
+                    self._logger.info(
+                        f"Could not cancel operation (already running): {operation_id}"
+                    )
                 return cancelled
             else:
-                self._logger.debug(f"Operation not found or already completed: {operation_id}")
+                self._logger.debug(
+                    f"Operation not found or already completed: {operation_id}"
+                )
                 return False
 
         except Exception as e:
@@ -108,7 +118,9 @@ class AsyncMedicalImageLoader(AsyncLoaderInterface):
                 for operation_id, future in self._active_operations.items():
                     if not future.done():
                         future.cancel()
-                        self._logger.debug(f"Cancelled operation during shutdown: {operation_id}")
+                        self._logger.debug(
+                            f"Cancelled operation during shutdown: {operation_id}"
+                        )
 
             # Shutdown thread pool
             self._executor.shutdown(wait=wait)
@@ -118,9 +130,7 @@ class AsyncMedicalImageLoader(AsyncLoaderInterface):
             self._logger.error(f"Error during shutdown: {e}")
 
     def _execute_with_error_handling(
-        self,
-        load_func,
-        progress_callback: LoadingProgressCallback
+        self, load_func, progress_callback: LoadingProgressCallback
     ) -> LoadingResult:
         try:
             return load_func()

@@ -24,14 +24,15 @@ class AnalysisStatus(Enum):
         return self in (
             AnalysisStatus.COMPLETED,
             AnalysisStatus.FAILED,
-            AnalysisStatus.CANCELLED
+            AnalysisStatus.CANCELLED,
         )
 
     def can_run_analysis(self) -> bool:
         return self in (
             AnalysisStatus.READY_TO_RUN,
+            AnalysisStatus.COMPLETED,
             AnalysisStatus.FAILED,
-            AnalysisStatus.CANCELLED
+            AnalysisStatus.CANCELLED,
         )
 
     def is_active(self) -> bool:
@@ -100,8 +101,6 @@ class AnalysisState:
                 errors.append("Analysis is already running")
             elif self.status == AnalysisStatus.MODELS_NOT_LOADED:
                 errors.append("AI models are not loaded")
-            elif self.status == AnalysisStatus.COMPLETED:
-                errors.append("Analysis has already been completed")
             else:
                 errors.append(f"Cannot start analysis from status: {self.status.value}")
 
@@ -152,7 +151,11 @@ class AnalysisState:
         return {
             "status": self.status.value,
             "models_available": self.models_available,
-            "analysis_type": self.selected_analysis_type.value if self.selected_analysis_type else None,
+            "analysis_type": (
+                self.selected_analysis_type.value
+                if self.selected_analysis_type
+                else None
+            ),
             "case_selected": self.current_medical_image is not None,
             "case_explicitly_selected": self.case_explicitly_selected,
             "sequences_count": len(self.available_sequences),
@@ -163,7 +166,7 @@ class AnalysisState:
             "progress": self.progress_percentage,
             "worker_active": self.worker_thread_active,
             "error": self.error_message,
-            "validation_errors_count": len(self.get_validation_errors())
+            "validation_errors_count": len(self.get_validation_errors()),
         }
 
     def get_progress_message(self) -> str:
@@ -203,28 +206,31 @@ class AnalysisState:
         else:
             return f"Status: {self.status.value}"
 
-    def with_updated_status(self, new_status: AnalysisStatus) -> 'AnalysisState':
+    def with_updated_status(self, new_status: AnalysisStatus) -> "AnalysisState":
         from dataclasses import replace
+
         return replace(self, status=new_status, last_updated=datetime.now())
 
-    def with_error(self, error_message: str) -> 'AnalysisState':
+    def with_error(self, error_message: str) -> "AnalysisState":
         from dataclasses import replace
+
         return replace(
             self,
             status=AnalysisStatus.FAILED,
             error_message=error_message,
-            last_updated=datetime.now()
+            last_updated=datetime.now(),
         )
 
-    def with_result(self, result: AIAnalysisResult) -> 'AnalysisState':
+    def with_result(self, result: AIAnalysisResult) -> "AnalysisState":
         from dataclasses import replace
+
         return replace(
             self,
             status=AnalysisStatus.COMPLETED,
             current_result=result,
             progress_percentage=100.0,
             worker_thread_active=False,
-            last_updated=datetime.now()
+            last_updated=datetime.now(),
         )
 
     def __str__(self) -> str:
