@@ -138,23 +138,30 @@ jobs:
           path: dist/DeepProstate-${{ matrix.platform }}.dmg
           retention-days: 30
 
-  # ── GitHub Release (solo en tags v*.*.*) ─────────────────────────────────
+  # ── GitHub Release + PyPI (solo en tags v*.*.*) ──────────────────────────
   release:
-    name: GitHub Release
+    name: GitHub Release & PyPI
     needs: build
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       contents: write
+      id-token: write   # necesario para PyPI OIDC trusted publishing
+
+    environment:
+      name: pypi
 
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4.2.2
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4.3.0
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: Create Release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: "DeepProstate ${{ github.ref_name }}"
@@ -162,3 +169,19 @@ jobs:
           prerelease: false
           generate_release_notes: true
           files: release-assets/*
+
+      # ── PyPI publish ───────────────────────────────────────────────────────
+      - name: Set up Python
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Build PyPI distributions
+        run: |
+          pip install build
+          python -m build
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
