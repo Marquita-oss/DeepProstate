@@ -49,5 +49,17 @@ To add a new interaction tool (e.g., an Angle Measurement tool):
 ## Debugging
 
 *   **Logging**: Use the `logging` module. Logs are printed to the console.
+`python -m deepprostate > ejecucion.log 2>&1`
+
+Increase debug level 
+`$env:PYTHONLOGLEVEL="DEBUG"; python -m deepprostate > ejecucion.log 2>&1`
+
+Unbuffer: 
+`$env:PYTHONLOGLEVEL="DEBUG"; python -u -m deepprostate > ejecucion.log 2>&1`
+
 *   **Visual Debugging**: You can use `pdb` or an IDE debugger.
+`python -m pdb -c continue -m deepprostate`
+insertar bp: `breakpoint()` 
 *   **Verification Script**: Use `tests/refactoring_verification.py` to check core component integrity.
+
+`python -m tests.refactoring_verification`
