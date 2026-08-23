@@ -395,52 +395,70 @@ class WorkflowOrchestrator(QObject):
             self._close_dialog_requested.emit()
 
     async def _complete_image_loading_original(
-        self, workflow_id: str, file_path: str
-    ) -> None:
-        try:
-            self._progress_requested.emit(40, "Loading medical image...")
+            self, workflow_id: str, file_path: str
+        ) -> None:
+            try:
+                self._progress_requested.emit(40, "Loading medical image...")
 
-            file_path_obj = Path(file_path)
-            if file_path_obj.is_file():
-                images = await self._load_all_volumes_from_file(file_path, workflow_id)
-            else:
-                single = await self._load_multi_format_folder(file_path, workflow_id)
-                images = [single] if single else []
+                file_path_obj = Path(file_path).resolve()
 
-            if not images:
-                self._close_dialog_requested.emit()
-                self._error_requested.emit(
-                    "Image Load Failed",
-                    "Could not load the selected file.\n\n"
-                    "Supported formats: DICOM, NIfTI (.nii/.nii.gz), MetaImage (.mha/.mhd), NRRD.\n"
-                    "Check the logs for details.",
+                if not str(file_path_obj).isascii():
+                    self._logger.warning(
+                        f"[UNICODE WARNING] La ruta '{file_path_obj}' contiene caracteres "
+                        f"especiales (tildes, acentos o 'ñ'). Esto suele causar que las "
+                        f"librerías de C++ (SimpleITK/VTK) no puedan abrir el archivo."
+                    )
+
+                if file_path_obj.is_file():
+                    images = await self._load_all_volumes_from_file(file_path, workflow_id)
+                else:
+                    single = await self._load_multi_format_folder(file_path, workflow_id)
+                    images = [single] if single else []
+
+                if not images:
+                    # Se añade información explícita sobre el problema de caracteres no-ASCII en el log de error
+                    if not str(file_path_obj).isascii():
+                        self._logger.error(
+                            f"[LOAD FAILED] Carga fallida para '{file_path_obj}'. "
+                            f"Causa muy probable: Caracteres no-ASCII (tildes) en la ruta."
+                        )
+                    else:
+                        self._logger.error(f"[LOAD FAILED] No se pudieron cargar imágenes desde: '{file_path_obj}'")
+
+                    self._close_dialog_requested.emit()
+                    self._error_requested.emit(
+                        "Image Load Failed",
+                        "Could not load the selected file.\n\n"
+                        "If the file path contains special characters or accents (e.g., 'á', 'é', 'ñ'), "
+                        "please rename the folder or move the file to a simple path (e.g., C:\\data\\).\n\n"
+                        "Supported formats: DICOM, NIfTI (.nii/.nii.gz), MetaImage (.mha/.mhd), NRRD.",
+                    )
+                    return
+
+                self._progress_requested.emit(60, "Validating medical integrity...")
+
+                valid_images = [
+                    img for img in images if self._validate_medical_image_original(img)
+                ]
+                if not valid_images:
+                    self._close_dialog_requested.emit()
+                    self._logger.error("No valid images found after loading")
+                    return
+
+                n = len(valid_images)
+                self._progress_requested.emit(80, "Preparing for display...")
+                self._progress_requested.emit(
+                    100, f"Loaded {n} volume{'s' if n > 1 else ''} successfully"
                 )
-                return
 
-            self._progress_requested.emit(60, "Validating medical integrity...")
+                for image in valid_images:
+                    self.image_loaded.emit(image)
 
-            valid_images = [
-                img for img in images if self._validate_medical_image_original(img)
-            ]
-            if not valid_images:
                 self._close_dialog_requested.emit()
-                self._logger.error("No valid images found after loading")
-                return
 
-            n = len(valid_images)
-            self._progress_requested.emit(80, "Preparing for display...")
-            self._progress_requested.emit(
-                100, f"Loaded {n} volume{'s' if n > 1 else ''} successfully"
-            )
-
-            for image in valid_images:
-                self.image_loaded.emit(image)
-
-            self._close_dialog_requested.emit()
-
-        except Exception as e:
-            self._logger.error(f"Error completing image loading: {e}")
-            self._close_dialog_requested.emit()
+            except Exception as e:
+                self._logger.error(f"Error completing image loading: {e}", exc_info=True)
+                self._close_dialog_requested.emit()
 
     async def _load_all_volumes_from_file(
         self, file_path: str, workflow_id: str
