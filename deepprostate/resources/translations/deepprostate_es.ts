@@ -119,6 +119,9 @@ Cerrar ahora puede interrumpir procesos médicos.
     </message>
 </context>
 
+
+
+
 <!-- ═══════════════════════════════════════════════════════════════
      CustomMenuBar — window control button tooltips
      ═══════════════════════════════════════════════════════════════ -->
@@ -275,6 +278,10 @@ Use the panel's Edit Target selector to choose what to paint on.</source>
         <translation>Mostrar: elige qué superposición de segmentación se muestra.
 Usa el selector "Objetivo de edición" del panel para elegir dónde pintar.</translation>
     </message>
+    <message>
+        <source>Move mouse over image to see pixel information</source>
+        <translation>Mueva el cursor sobre la imagen para ver la información de los píxeles</translation>
+    </message>
 </context>
 
 <!-- ═══════════════════════════════════════════════════════════════
@@ -289,6 +296,47 @@ Usa el selector "Objetivo de edición" del panel para elegir dónde pintar.</tra
     <message><source>Quantitative Analysis</source><translation>Análisis cuantitativo</translation></message>
     <message><source>Image Information</source><translation>Información de imagen</translation></message>
 </context>
+
+<!-- ═══════════════════════════════════════════════════════════════
+    File Selection Dialog
+     ═══════════════════════════════════════════════════════════════ -->
+<context>
+    <name>DialogManager</name>
+    <message><source>AI Analysis</source><translation>Análisis IA</translation></message>
+    <message><source>Manual Editing</source><translation>Edición manual</translation></message>
+    <message><source>Quantitative Analysis</source><translation>Análisis cuantitativo</translation></message>
+    <message><source>Image Information</source><translation>Información de imagen</translation></message>
+    <message>
+        <source>Upload Medical Image</source>
+        <translation>Cargar imagen médica</translation>
+    </message>
+    <message>
+        <source>Select the type of load:</source>
+        <translation>Seleccione el tipo de carga:</translation>
+    </message>
+    <message>
+        <source>Individual Medical Image File</source>
+        <translation>Archivo de imagen médica individual</translation>
+    </message>
+    <message>
+        <source>Select a single medical image file (DICOM, NIfTI, MHA, NRRD...)</source>
+        <translation>Seleccione un solo archivo de imagen médica (DICOM, NIfTI, MHA, NRRD...)</translation>
+    </message>
+    <message>
+        <source>Folder with Medical Series</source>
+        <translation>Carpeta con serie médica</translation>
+    </message>
+    <message>
+        <source>Select folder containing a medical series</source>
+        <translation>Seleccione una carpeta que contenga una serie médica</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>    
+
+</context>
+
 
 <!-- ═══════════════════════════════════════════════════════════════
      AnalysisTypeSelector — AI analysis type cards
