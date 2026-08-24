@@ -215,3 +215,7 @@ ui_*.py
 
 # Settings local
 .settings
+
+# lrelease executables
+build/linguist_6.11.0/
+build/lrelease.exe
