@@ -254,7 +254,7 @@ class ImageViewer2D(QWidget):
 
         # PIXEL INFORMATION (EXACT to original)
         self._pixel_info_label = QLabel(
-            "Move mouse over image to see pixel information"
+            self.tr("Move mouse over image to see pixel information")
         )
         self._pixel_info_label.setStyleSheet(
             """

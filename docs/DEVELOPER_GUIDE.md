@@ -1,7 +1,7 @@
 # Developer Guide
 
 ## Development Workflow
-
+0. - **Python**: version 3.11 recommended, for Qt, binary and library compatibility
 1.  **Environment**: Always work within the virtual environment (`source venv/bin/activate`).
 2.  **Code Style**: Follow PEP 8 guidelines.
 3.  **Testing**: Run tests before committing changes:

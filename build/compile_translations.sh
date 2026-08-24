@@ -16,6 +16,7 @@
 #      (or edit the .ts XML manually for small changes)
 #   3. Run this script to compile the .ts → .qm
 #   4. Restart the app to pick up the new translations
+# Compile Qt translation sources (.ts) → binary (.qm) for all languages.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,7 +25,14 @@ TRANSLATIONS_DIR="$PROJECT_ROOT/deepprostate/resources/translations"
 
 echo "Compiling translations in: $TRANSLATIONS_DIR"
 
+# 1. Buscar lrelease en el sistema
 LRELEASE=$(command -v lrelease6 2>/dev/null || command -v lrelease 2>/dev/null || echo "")
+
+# 2. Si no está en el sistema, buscar lrelease.exe local en la carpeta build/
+if [ -z "$LRELEASE" ] && [ -f "$SCRIPT_DIR/lrelease.exe" ]; then
+    LRELEASE="$SCRIPT_DIR/lrelease.exe"
+fi
+
 if [ -z "$LRELEASE" ]; then
     echo "ERROR: lrelease not found."
     echo "  Ubuntu/Debian: sudo apt install qttools5-dev-tools"
@@ -32,7 +40,7 @@ if [ -z "$LRELEASE" ]; then
     exit 1
 fi
 
-echo "Using: $LRELEASE ($($LRELEASE -version 2>&1 | head -1))"
+echo "Using: $LRELEASE"
 
 count=0
 for ts_file in "$TRANSLATIONS_DIR"/*.ts; do

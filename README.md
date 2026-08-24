@@ -33,7 +33,7 @@
 
 ### Requirements
 
-- **Python**: 3.9+
+- **Python**: 3.9+, 3.11 recommended
 - **RAM**: 8 GB+ recommended
 - **GPU**: NVIDIA GPU with CUDA (optional but highly recommended for AI inference)
 
