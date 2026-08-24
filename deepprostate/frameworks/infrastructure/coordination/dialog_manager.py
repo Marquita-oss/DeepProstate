@@ -76,102 +76,104 @@ class DialogManager(QObject):
             self._logger.error(f"Error centering dialog: {e}")
 
     def show_file_selection_dialog(self) -> DialogResult:
-        try:
-            self._logger.debug(
-                "Creating file selection dialog (original implementation)..."
-            )
-
-            from PyQt6.QtWidgets import (
-                QDialog,
-                QVBoxLayout,
-                QPushButton,
-                QLabel,
-                QDialogButtonBox,
-                QHBoxLayout,
-            )
-            from PyQt6.QtCore import Qt, QSize
-            from PyQt6.QtGui import QIcon
-
-            dialog = QDialog(self._parent_window)
-            dialog.setWindowTitle("Upload Medical Image")
-            dialog.setModal(True)
-            dialog.resize(340, 140)
-
-            layout = QVBoxLayout()
-
-            title = QLabel("Select the type of load:")
-            title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            title.setStyleSheet("font-weight: bold; font-size: 14px; margin: 10px;")
-            layout.addWidget(title)
-
-            single_btn = QPushButton("      Individual Medical Image File")
-            single_btn.setIcon(QIcon(str(get_icon_path("upload_file.svg"))))
-            single_btn.setIconSize(QSize(24, 24))
-            single_btn.setToolTip(
-                "Select a single medical image file (DICOM, NIfTI, MHA, NRRD...)"
-            )
-            single_btn.clicked.connect(
-                lambda: self._set_selection_result(dialog, "single_file")
-            )
-
-            folder_btn = QPushButton("      Folder with Medical Series")
-            folder_btn.setIcon(QIcon(str(get_icon_path("upload_folder.svg"))))
-            folder_btn.setIconSize(QSize(24, 24))
-            folder_btn.setToolTip("Select folder containing a medical series")
-            folder_btn.clicked.connect(
-                lambda: self._set_selection_result(dialog, "folder")
-            )
-
-            button_style = """
-                QPushButton {
-                    text-align: left;
-                    padding: 10px;
-                    margin: 5px;
-                    border: 1px solid #555;
-                    border-radius: 5px;
-                    background-color: #2b2b2b;
-                    color: white;
-                }
-                QPushButton:hover {
-                    background-color: #3b3b3b;
-                    border-color: #777;
-                }
-            """
-
-            for btn in [single_btn, folder_btn]:
-                btn.setStyleSheet(button_style)
-                layout.addWidget(btn)
-
-            cancel_btn = QPushButton("Cancelar")
-            cancel_btn.setFixedWidth(150)
-            cancel_btn.setStyleSheet("text-align: center;")
-            cancel_btn.clicked.connect(dialog.reject)
-
-            h_layout = QHBoxLayout()
-            h_layout.addStretch()
-            h_layout.addWidget(cancel_btn)
-            h_layout.addStretch()
-
-            layout.addLayout(h_layout)
-
-            dialog.setLayout(layout)
-
-            dialog.selection_result = None
-
-            self._logger.info("Showing dialog...")
-            if dialog.exec() == QDialog.DialogCode.Accepted:
-                result = getattr(dialog, "selection_result", None)
-                self._logger.debug(f"Dialog accepted with result: {result}")
-                return DialogResult(
-                    accepted=True, data=result, dialog_type="file_selection"
+            try:
+                self._logger.debug(
+                    "Creating file selection dialog (original implementation)..."
                 )
-            else:
-                self._logger.info("Dialog cancelled")
-                return DialogResult(accepted=False, dialog_type="file_selection")
 
-        except Exception as e:
-            self._logger.error(f"Error showing file selection dialog: {e}")
-            return DialogResult(accepted=False, dialog_type="file_selection")
+                from PyQt6.QtWidgets import (
+                    QDialog,
+                    QVBoxLayout,
+                    QPushButton,
+                    QLabel,
+                    QHBoxLayout,
+                )
+                from PyQt6.QtCore import Qt, QSize
+                from PyQt6.QtGui import QIcon
+
+                dialog = QDialog(self._parent_window)
+                dialog.setWindowTitle(self.tr("Upload Medical Image"))
+                dialog.setModal(True)
+                dialog.resize(340, 140)
+
+                layout = QVBoxLayout()
+
+                title = QLabel(self.tr("Select the type of load:"))
+                title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                title.setStyleSheet("font-weight: bold; font-size: 14px; margin: 10px;")
+                layout.addWidget(title)
+
+                # Evitamos f-strings aislando tr() con concatenación simple:
+                single_text = "      " + self.tr("Individual Medical Image File")
+                single_btn = QPushButton(single_text)
+                single_btn.setIcon(QIcon(str(get_icon_path("upload_file.svg"))))
+                single_btn.setIconSize(QSize(24, 24))
+                single_btn.setToolTip(
+                    self.tr("Select a single medical image file (DICOM, NIfTI, MHA, NRRD...)")
+                )
+                single_btn.clicked.connect(
+                    lambda: self._set_selection_result(dialog, "single_file")
+                )
+
+                folder_text = "      " + self.tr("Folder with Medical Series")
+                folder_btn = QPushButton(folder_text)
+                folder_btn.setIcon(QIcon(str(get_icon_path("upload_folder.svg"))))
+                folder_btn.setIconSize(QSize(24, 24))
+                folder_btn.setToolTip(self.tr("Select folder containing a medical series"))
+                folder_btn.clicked.connect(
+                    lambda: self._set_selection_result(dialog, "folder")
+                )
+
+                button_style = """
+                    QPushButton {
+                        text-align: left;
+                        padding: 10px;
+                        margin: 5px;
+                        border: 1px solid #555;
+                        border-radius: 5px;
+                        background-color: #2b2b2b;
+                        color: white;
+                    }
+                    QPushButton:hover {
+                        background-color: #3b3b3b;
+                        border-color: #777;
+                    }
+                """
+
+                for btn in [single_btn, folder_btn]:
+                    btn.setStyleSheet(button_style)
+                    layout.addWidget(btn)
+
+                cancel_btn = QPushButton(self.tr("Cancel"))
+                cancel_btn.setFixedWidth(150)
+                cancel_btn.setStyleSheet("text-align: center;")
+                cancel_btn.clicked.connect(dialog.reject)
+
+                h_layout = QHBoxLayout()
+                h_layout.addStretch()
+                h_layout.addWidget(cancel_btn)
+                h_layout.addStretch()
+
+                layout.addLayout(h_layout)
+
+                dialog.setLayout(layout)
+
+                dialog.selection_result = None
+
+                self._logger.info("Showing dialog...")
+                if dialog.exec() == QDialog.DialogCode.Accepted:
+                    result = getattr(dialog, "selection_result", None)
+                    self._logger.debug(f"Dialog accepted with result: {result}")
+                    return DialogResult(
+                        accepted=True, data=result, dialog_type="file_selection"
+                    )
+                else:
+                    self._logger.info("Dialog cancelled")
+                    return DialogResult(accepted=False, dialog_type="file_selection")
+
+            except Exception as e:
+                self._logger.error(f"Error showing file selection dialog: {e}")
+                return DialogResult(accepted=False, dialog_type="file_selection")
 
     def _set_selection_result(self, dialog: QDialog, selection: str) -> None:
         self._logger.info(f"User selected: {selection}")
